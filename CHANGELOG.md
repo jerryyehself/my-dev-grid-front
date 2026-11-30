@@ -4,6 +4,19 @@
 
 格式依循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號依循[語意化版本](https://semver.org/lang/zh-TW/)。前端與後端（[`my-dev-grid`](https://github.com/jerryyehself/my-dev-grid)）各自獨立編版號。`v1.0.0` 是網站正式公開（移除 Cloudflare Access）的那一版，在那之前的內部版本都視為預發行，不逐版列出。
 
+## [1.4.1] - 2026-11-30
+
+登入流程的安全加強與相依套件安裝設定。
+
+### 變更
+
+- 登入頁停用 email／密碼表單，只保留第三方登入（#304）。
+- 安裝相依套件時不執行套件自帶的腳本（`.npmrc`）（#302）。
+
+### 修正
+
+- 登入後的導向參數檢查更嚴格，不合規則的值一律回到預設頁（#302）。
+
 ## [1.4.0] - 2026-11-26
 
 文章心智圖、全站動態規則與換頁轉場、管理頁新增專案公開切換，以及匯入頁在結果不明時的核對流程。
@@ -227,6 +240,7 @@ About
 - 系統設定為「減少動態」時，動畫與轉場會停用（#57）。
 - 登入結果提示以 `aria-live` 通知輔助科技；圖譜檢視切換有文字標籤；在圖譜詳情卡內點選節點後，鍵盤焦點會移到新標題（#116, #119）。
 
+[1.4.1]: https://github.com/jerryyehself/my-dev-grid-front/releases/tag/v1.4.1
 [1.4.0]: https://github.com/jerryyehself/my-dev-grid-front/releases/tag/v1.4.0
 [1.3.0]: https://github.com/jerryyehself/my-dev-grid-front/releases/tag/v1.3.0
 [1.2.1]: https://github.com/jerryyehself/my-dev-grid-front/releases/tag/v1.2.1
