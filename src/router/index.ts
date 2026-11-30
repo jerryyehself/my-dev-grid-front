@@ -14,7 +14,7 @@ const router = createRouter({
       meta: {
         tag: 'Login',
         title: '登入',
-        subtitle: 'Google／LINE 或 email 備援表單',
+        subtitle: 'Google／LINE 帳號',
         hideHeader: true,
       },
     },
