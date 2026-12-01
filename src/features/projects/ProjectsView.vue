@@ -7,7 +7,7 @@ import { fetchProjects, type Project } from '@/api/projects'
 import ProjectsDetail from './ProjectsDetail.vue'
 import ProjectsListPanel from './ProjectsListPanel.vue'
 import ProjectsMobileLayout from './ProjectsMobileLayout.vue'
-import { useIsDesktop } from './useIsDesktop'
+import { useIsDesktop } from '@/composables/useIsDesktop'
 import { useProjectsFilter } from './useProjectsFilter'
 import { LOADING_PROJECTS_TEXT } from '@/copy/common'
 
