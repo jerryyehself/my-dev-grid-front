@@ -20,11 +20,11 @@
       "weight": 0.9,
       "units": [
         {
-          "unit_id": "各技術的標誌規定",
+          "unit_id": "s1",
           "count": 1
         },
         {
-          "unit_id": "docker指定的商標聲明",
+          "unit_id": "s2",
           "count": 1
         }
       ]
@@ -38,11 +38,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "各技術的標誌規定",
+          "unit_id": "s1",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ],
@@ -60,11 +60,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "各技術的標誌規定",
+          "unit_id": "s1",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ],
@@ -82,11 +82,11 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "各技術的標誌規定",
+          "unit_id": "s1",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ],
@@ -103,7 +103,7 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "docker指定的商標聲明",
+          "unit_id": "s2",
           "count": 1
         }
       ],
@@ -120,11 +120,11 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "各技術的標誌規定",
+          "unit_id": "s1",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ]
@@ -138,11 +138,11 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "各技術的標誌規定",
+          "unit_id": "s1",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ]
@@ -156,7 +156,7 @@
       "weight": 0.9,
       "units": [
         {
-          "unit_id": "圖示庫的授權",
+          "unit_id": "s3",
           "count": 1
         }
       ]
@@ -170,7 +170,7 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "圖示庫的授權",
+          "unit_id": "s3",
           "count": 1
         }
       ],
@@ -187,7 +187,7 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "圖示庫的授權",
+          "unit_id": "s3",
           "count": 1
         }
       ],
@@ -204,11 +204,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "圖示庫的授權",
+          "unit_id": "s3",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ],
@@ -225,7 +225,7 @@
       "weight": 0.9,
       "units": [
         {
-          "unit_id": "法律依據",
+          "unit_id": "s4",
           "count": 1
         }
       ]
@@ -239,11 +239,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "法律依據",
+          "unit_id": "s4",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ],
@@ -260,7 +260,7 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "法律依據",
+          "unit_id": "s4",
           "count": 1
         }
       ]
@@ -274,11 +274,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "法律依據",
+          "unit_id": "s4",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ],
@@ -295,7 +295,7 @@
       "weight": 0.9,
       "units": [
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ]
@@ -309,7 +309,7 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ],
@@ -326,7 +326,7 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "結論",
+          "unit_id": "s5",
           "count": 1
         }
       ],
