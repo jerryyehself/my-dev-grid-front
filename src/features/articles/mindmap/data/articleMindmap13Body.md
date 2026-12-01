@@ -2,7 +2,7 @@
 
 > 依各官方文件、公告與套件原始碼整理，核對日期2026-11-12。託管額度與工具版本變動頻繁，以官方頁面為準。
 
-## Sanctum的兩種認證模式
+## Sanctum的兩種認證模式 {#s1}
 
 Laravel Sanctum的SPA認證用Laravel的session cookie，API token認證用請求header帶的token。官方文件建議自家的SPA用前者，原文是「You should not use API tokens to authenticate your own first-party SPA.」
 
@@ -15,11 +15,11 @@ Laravel Sanctum的SPA認證用Laravel的session cookie，API token認證用請�
 | 撤銷 | 刪掉session，cookie隨之失效 | 刪掉`personal_access_tokens`表裡那一列；可以只撤銷某一個token |
 | 有效期限 | 跟著session設定 | 預設永不過期；可在設定檔`expiration`統一設定，或發token時個別指定 |
 
-### 網域條件
+### 網域條件 {#s2}
 
 Sanctum文件原文：「In order to authenticate, your SPA and API must share the same top-level domain. However, they may be placed on different subdomains.」`app.example.com`和`api.example.com`符合條件。前端放在託管平台的預設網域（例如`*.pages.dev`、`*.vercel.app`），後端放在另一個平台時，兩邊沒有共同的根網域[^4]。
 
-### SPA認證的設定項目
+### SPA認證的設定項目 {#s3}
 
 - `config/sanctum.php`的`stateful`（環境變數`SANCTUM_STATEFUL_DOMAINS`）：列出前端網域。
 - `bootstrap/app.php`：呼叫`statefulApi()`。
@@ -27,7 +27,7 @@ Sanctum文件原文：「In order to authenticate, your SPA and API must share t
 - `config/session.php`的`domain`：前面加`.`，涵蓋所有子網域。
 - 前端登入前先請求`/sanctum/csrf-cookie`，取得`XSRF-TOKEN` cookie，之後的請求在`X-XSRF-TOKEN` header帶回；axios會自動處理。
 
-### token的存放位置
+### token的存放位置 {#s4}
 
 OWASP的HTML5安全速查表寫「Do not store session identifiers in local storage as the data is always accessible by JavaScript.」，並指出cookie可以用`httpOnly`旗標降低這個風險。IETF草案〈OAuth 2.0 for Browser-Based Applications〉第8節比較了瀏覽器端的存放方式：
 
@@ -40,7 +40,7 @@ OWASP的HTML5安全速查表寫「Do not store session identifiers in local stor
 
 草案第8.5節寫，攻擊者能在頁面上執行程式時，「none of these options can fully mitigate token exfiltration」[^5]。
 
-## SPA的深層網址與靜態託管
+## SPA的深層網址與靜態託管 {#s5}
 
 SPA用HTML5 history模式時，直接開啟深層網址（例如`/articles/12`），伺服器上沒有對應的檔案，會回404。託管端要設定成「找不到檔案就回`index.html`」，由前端路由接手。
 
@@ -59,7 +59,7 @@ GitHub Pages兩種做法的限制：
 
 前端和API不在同一個網域時，CORS在API端設定，跟前端放在哪個平台無關。
 
-## 靜態託管的免費額度
+## 靜態託管的免費額度 {#s6}
 
 | 平台與方案 | 流量 | 其他限制 |
 |---|---|---|
@@ -67,7 +67,7 @@ GitHub Pages兩種做法的限制：
 | Netlify Free | 點數制，每月300點，流量每GB扣20點[^6] | 硬上限，Free方案不會收費 |
 | Cloudflare Pages Free | 靜態資源的請求免費、不限量 | 每月500次建置 |
 
-## Next.js與Nuxt的定位
+## Next.js與Nuxt的定位 {#s7}
 
 兩者都是建在UI函式庫上的全端框架（meta-framework[^7]），Next.js對應React，Nuxt對應Vue，都把路由、資料抓取、SSR、SSG[^8]整合成一套檔案慣例。
 
@@ -82,7 +82,7 @@ React官方文件建議新專案從框架開始，列出的全端框架有Next.j
 
 Turbopack是用Rust寫的增量打包工具，內建在Next.js裡。NuxtLabs加入Vercel的公告寫，Nuxt和Nitro維持MIT授權、公開路線圖與開放治理，並寫「Nitro will continue to serve all frameworks and vendors openly, neutrally, and without lock-in.」
 
-## 建置工具與應用框架的分工
+## 建置工具與應用框架的分工 {#s8}
 
 Vite是建置工具與開發伺服器，Nuxt是應用框架；Nuxt底層用Vite建置，兩者是上下兩層。
 
@@ -93,7 +93,7 @@ Vite是建置工具與開發伺服器，Nuxt是應用框架；Nuxt底層用Vite�
 
 Nuxt的`builder`設定可以在Vite、webpack、Rspack之間切換，`pages/`這類檔案慣例由Nuxt處理，跟用哪個建置工具無關。
 
-## webpack與Vite的使用現況
+## webpack與Vite的使用現況 {#s9}
 
 webpack的使用率仍高，評價偏負面；新專案的預設已轉向Vite與Turbopack。
 
@@ -110,7 +110,7 @@ State of JS 2025調查（2025年11月，約12,000人回答）：
 - Vite 8（2026-03-12）：改用Rust寫的Rolldown，同時取代原本開發時用的esbuild與正式建置用的Rollup；公告寫建置「up to 10-30x faster」[^9]。
 - Nuxt：預設用Vite。
 
-## 建置步驟的由來
+## 建置步驟的由來 {#s10}
 
 瀏覽器原本直接執行手寫的JavaScript。模組打包與語法轉譯，在2011年前後幾年陸續成為必要步驟。
 
@@ -122,7 +122,7 @@ State of JS 2025調查（2025年11月，約12,000人回答）：
 | 2013 | React與JSX | `<div>{x}</div>`不是合法的JavaScript，要轉譯 |
 | — | Vue單檔元件（`.vue`） | 瀏覽器不認得這種檔案格式，要編譯 |
 
-## HMR與整頁重新載入
+## HMR與整頁重新載入 {#s11}
 
 HMR（Hot Module Replacement，熱模組替換）只換掉改動的模組，不重新載入整頁；整頁重新載入會讓記憶體裡的狀態歸零。
 
@@ -134,7 +134,7 @@ HMR（Hot Module Replacement，熱模組替換）只換掉改動的模組，不�
 
 Vite文件描述的做法：相依套件先預先打包一次，自己的原始碼透過瀏覽器原生ES modules按需提供，瀏覽器只請求目前頁面用到的模組，Vite在收到請求時才轉換那個檔案，所以啟動時間「nearly instant, regardless of application size」。Turbopack的做法不同：開發時也打包，但只打包開發伺服器實際收到請求的部分。
 
-## 開發伺服器與正式建置
+## 開發伺服器與正式建置 {#s12}
 
 開發伺服器讓修改即時出現在瀏覽器，正式建置產出上線用的檔案，兩者分開執行。
 
@@ -142,7 +142,7 @@ Vite文件描述的做法：相依套件先預先打包一次，自己的原始�
 - Vite文件說明正式環境仍要打包：沒打包的ES modules在正式環境會因為層層import多出網路往返。
 - Vite 8之前，相依套件預先打包用esbuild、正式建置用Rollup；Vite 8起兩者都改由Rolldown負責。
 
-## 結論
+## 結論 {#s13}
 
 - Sanctum：前後端在同一個根網域下時，官方建議自家SPA用cookie模式；前後端各用不同託管平台的預設網域、沒有共同根網域時，cookie模式不能用，只剩token模式。依據：Sanctum文件的網域條件與第一方SPA建議。
 - token模式：token存`localStorage`，頁面上任何JavaScript都讀得到；存記憶體，重新整理就要重新取得。頁面被注入程式時，沒有一種存放方式能完全防止token外流，所以防XSS本身比選存放位置更優先；Sanctum token預設永不過期，設定`expiration`可以縮短token外流後還能用的時間。依據：OWASP、IETF草案第8節、Sanctum文件。
@@ -151,7 +151,7 @@ Vite文件描述的做法：相依套件先預先打包一次，自己的原始�
 - 框架：純前端渲染的Vue SPA搭配獨立的Laravel API，換成Nuxt多得到的是SSR、SSG、伺服器端API與檔案路由，代價是既有的Vue Router設定與API呼叫要照Nuxt的慣例重新組織。需求只是讓搜尋引擎索引少數內容頁時，要比較的是只為這些頁面預先產生靜態HTML（prerender），跟整個專案改用Nuxt的成本。依據：Nuxt文件列出的功能。
 - 建置工具：新專案的預設是Vite（Vue、Nuxt）或Turbopack（Next.js）。webpack的使用率跟Vite相近，正面評價只有14%。依據：State of JS 2025、Next.js 16與Vite 8公告。
 
-## 來源
+## 來源 {#s14}
 
 - [Laravel Sanctum（Laravel 13.x文件）](https://laravel.com/docs/13.x/sanctum)
 - [OWASP HTML5 Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html)

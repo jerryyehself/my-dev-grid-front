@@ -68,10 +68,10 @@ describe('ArticleMindmapOutline', () => {
     await branchButton(wrapper, '目前結論').trigger('click')
     await wrapper.findAll('button').find((b) => b.text() === 'force-graph')!.trigger('click')
     expect(wrapper.findAll('a[href^="#"]').map((a) => a.attributes('href'))).toEqual([
-      '#採用的設計',
-      '#繪製方式',
-      '#結論',
-      '#參考文獻',
+      '#s2',
+      '#s11',
+      '#s13',
+      '#s14',
     ])
     // 不另外寫「點一下跳過去」
     expect(wrapper.text()).not.toContain('跳過去')

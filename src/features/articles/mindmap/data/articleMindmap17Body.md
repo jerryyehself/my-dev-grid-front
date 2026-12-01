@@ -2,7 +2,7 @@
 
 > 引述於2026-11-17與11-19打開原文核對；標「摘要」的只讀到摘要或書目頁，標「轉述」的是經別的文獻或網站轉載。研究對象多是搜尋結果頁與資料庫書目紀錄，不是部落格列表。
 
-## 速查表
+## 速查表 {#s1}
 
 | 讀者的問題 | 對應的概念 | Dublin Core或其他欄位 |
 |---|---|---|
@@ -16,7 +16,7 @@
 | 收藏或引用 | information managing（Meho & Tibbo 2003） | Identifier、Rights、Language、Format、Publisher |
 | 適用範圍 | Dublin Core的Coverage | Coverage |
 
-## Ellis模型的行為定義
+## Ellis模型的行為定義 {#s2}
 
 Ellis 1989從研究者找資料的方式歸納出六種行為：starting、chaining、browsing、differentiating、monitoring、extracting[^1]。Wilson 1999把verifying與ending也列為Ellis（1989、1993）的行為，並指出「Ellis makes no claims to the effect that the different behaviours constitute a single set of stages」：這些行為可以任意順序出現，不是先後階段。
 
@@ -31,13 +31,13 @@ Ellis 1989從研究者找資料的方式歸納出六種行為：starting、chain
 
 Ellis的行為可以套到網頁瀏覽：Choo、Detlor & Turnbull 2000把browsing對應成「Scanning top-level pages: lists, headings, site maps」，monitoring對應成「Revisiting 'favorite' or bookmarked sites for new information」，chaining對應成「Following links on starting pages」，extracting則是「Systematically searches a local site to extract information of interest」，也就是站內搜尋。Makri、Blandford & Cox 2008把Ellis模型用在數位圖書館的設計（摘要）。這些研究的對象都是為工作找資料的研究者或知識工作者，不是隨意瀏覽部落格的讀者。
 
-## 列表上的線索：information scent
+## 列表上的線索：information scent {#s3}
 
 Information scent出自information foraging理論（Pirolli & Card 1999），處理的正是單一頁面上「值不值得點」的判斷。Card、Pirolli等2001的定義：「Information scent is the (imperfect) perception of the value, cost, or access path of information sources obtained from proximal cues, such as WWW links」，並說scent「may be delivered by link descriptors, images, contextual clues, such as preceding headings, or by page arrangement」。列表頁的標題、摘要、標籤與排版，都是這種近端線索。
 
 Bates 1989的berrypicking提到的footnote chasing、citation searching、author searching，則對應「相關文章」「同作者其他文章」這類往下追的連結。
 
-## 從摘要判斷相關性的研究
+## 從摘要判斷相關性的研究 {#s4}
 
 | 研究 | 結果 |
 |---|---|
@@ -52,7 +52,7 @@ Hearst第5章另外引Tombros & Sanderson 1998：依查詢詞擷取的摘要（q
 
 Hearst也提醒，有時「an information need can be satisfied by viewing the document surrogate alone」：讀者只看列表上的摘要，就可能得到需要的資訊。
 
-## 日期與更新標示
+## 日期與更新標示 {#s5}
 
 時效（currency）是反覆出現的相關性準則：Maglaughlin & Sonnenwald 2002表2轉載的Barry & Schamber、Schamber & Bateman研究都有。但在Maglaughlin & Sonnenwald自己的12位受試者中，9人要最新資料，其餘的人表示「currency did not matter」，重要程度因人而異。
 
@@ -63,7 +63,7 @@ Hearst也提醒，有時「an information need can be satisfied by viewing the d
 
 兩者都是指引，不是比較實驗。沒找到同儕審查研究比較部落格列表上顯示更新日與發布日的效果，也沒找到「已更新」標記會不會影響點選的研究。
 
-## 作者署名與可信度
+## 作者署名與可信度 {#s6}
 
 | 來源 | 說法 |
 |---|---|
@@ -75,11 +75,11 @@ Hearst也提醒，有時「an information need can be satisfied by viewing the d
 
 預測判斷（點之前，看摘要）與評估判斷（點之後，看全文）的分界，也見於Balatsoukas & Ruthven 2012的predictive relevance judgments。Meho & Tibbo把verifying與information managing放在processing階段，也就是取得全文之後。
 
-## 圖示與文字標籤
+## 圖示與文字標籤 {#s7}
 
 NN/g〈Icon Usability〉（Harley 2014）：「a text label must be present alongside an icon to clarify its meaning」、「Icon labels should be visible at all times」，並指出接近通用的圖示只有少數幾個（首頁、列印、搜尋）。這篇談的是導覽與操作圖示，不是日期這類metadata；沒找到日期該不該配圖示的研究。
 
-## Dublin Core元素的定義
+## Dublin Core元素的定義 {#s8}
 
 Dublin Core Metadata Element Set 1.1有15個核心元素。容易用錯的三處：
 
@@ -89,7 +89,7 @@ Dublin Core Metadata Element Set 1.1有15個核心元素。容易用錯的三處
 | Date | 「A point or period of time associated with an event in the lifecycle of the resource」 | created、modified是DCMI Terms的細分屬性（`dcterms:created`、`dcterms:modified`），不在15個核心元素裡 |
 | Source | 「A related resource from which the described resource is derived」 | 指衍生自哪個資源，不是可信度意義上的「出處」，跟Relation同屬追線索的用途 |
 
-## 結論
+## 結論 {#s9}
 
 - 列表頁負責「要不要點」，內頁負責「信不信、怎麼帶走」。依據：Rieh 2002的預測與評估判斷、Balatsoukas & Ruthven 2012的predictive relevance judgments、Meho & Tibbo把verifying與information managing放在取得全文之後。
 - 決定列表上放什麼，information scent比Ellis模型貼切：Ellis描述的是研究者整個研究週期的找資料模式，information scent處理的是單一頁面上值不值得點的判斷；Ellis的行為名稱要照原定義用，monitoring是追蹤新進展、verifying是核對內容、extracting是挑出相關段落，引用與收藏歸information managing。
@@ -101,7 +101,7 @@ Dublin Core Metadata Element Set 1.1有15個核心元素。容易用錯的三處
 - 收藏與引用用的資訊（永久網址、授權、語言）放內頁頁尾，Dublin Core元素寫進頁面metadata，可見日期與結構化資料一致（Google的日期指引）。Coverage對技術文章最接近「適用版本」，可以只放metadata，或在內頁寫明。
 - Type與閱讀時間等全站真的有多種文類時再放上列表，否則只增加字數。monitoring用RSS或「新文章／已更新」篩選服務，不靠每一列的圖示。
 
-## 來源
+## 來源 {#s10}
 
 - Wilson〈Models in information behaviour research〉（1999）：https://informationr.net/tdw/publ/1999JDoc.html
 - Meho & Tibbo〈Modeling the information-seeking behavior of social scientists: Ellis's study revisited〉（2003）：http://eprints.rclis.org/8364/1/meho-tibbo.pdf

@@ -9,8 +9,9 @@ import { mindmapArticleIds } from '../articleMindmapSource'
 import { unitLinksOf } from '../mindmapUnits'
 import { ARTICLE_MINDMAP_DATA } from './articleMindmapData'
 
-// articleMindmap<id>Body.md 是正式環境各篇文章內文的快照，2026-11-25 從正式 API 取得。
-// 測試時不去抓，免得測試結果跟著線上內容變。文章改版改到標題時，要重抓快照、重對出處。
+// articleMindmap<id>Body.md 是各篇文章內文的快照（H2／H3 標題都帶明確的段落 ID `{#sN}`，
+// 2026-12-01 取自重新匯入後的文章原稿）。測試時不去抓，免得測試結果跟著線上內容變。
+// 文章改版改到標題時，要重抓快照、重對出處。
 const bodies = import.meta.glob<string>('./articleMindmap*Body.md', {
   query: '?raw',
   import: 'default',
@@ -134,19 +135,13 @@ function splitUnits(source: string): Unit[] {
   })
 }
 
-/** 模擬文章重新匯入：H2、H3 標題依序補上 `{#s1}`、`{#s2}`……（程式碼區塊裡的不動） */
-function withExplicitIds(source: string): string {
-  let n = 0
-  let fence = false
-  return source
-    .split('\n')
-    .map((line) => {
-      if (/^ {0,3}(`{3,}|~{3,})/.test(line)) fence = !fence
-      if (fence || !/^#{2,3}[ \t]/.test(line)) return line
-      n += 1
-      return `${line} {#s${n}}`
-    })
-    .join('\n')
+/**
+ * 出處（unit_id）裡沒有任何標題的 id 等於它的那幾個。這些要嘛連不到，要嘛只靠 unitLinksOf 的
+ * 標題文字 slug 後備才連得到；資料的出處都該是內文標題上明確的段落 ID，所以這個清單應該是空的。
+ */
+function notDirectIds(node: MindmapNode, headings: readonly { slug: string }[]): string[] {
+  const ids = new Set(headings.map((h) => h.slug))
+  return node.units.map((u) => u.unit_id).filter((uid) => !ids.has(uid))
 }
 
 function depthOf(map: ArticleMindmap, node: MindmapNode): number {
@@ -203,12 +198,19 @@ describe.each(CHECKED_IDS)('文章 %i 的心智圖', (id) => {
     expect((data as ArticleMindmap).article_id).toBe(id)
   })
 
-  it('它應該讓每個出處都直接對到正式環境內文的段落標題', async () => {
+  it('它應該讓內文每個 H2／H3 標題都帶明確的段落 ID（sN）', () => {
+    const sections = headings.filter((h) => h.depth === 2 || h.depth === 3)
+    expect(sections).toHaveLength(units.length)
+    expect(sections.filter((h) => !/^s\d+$/.test(h.slug)).map((h) => h.text)).toEqual([])
+    expect(new Set(sections.map((h) => h.slug)).size).toBe(sections.length)
+  })
+
+  it('它應該讓每個出處都是內文裡有的段落 ID，不靠標題文字 slug 的後備', async () => {
     const map = await load()
-    const slugs = new Set(units.map((u) => u.slug))
     const refs = map.nodes.flatMap((n) => n.units.map((u) => u.unit_id))
     expect(refs).toHaveLength(EXPECTED[id]!.units)
-    expect(refs.filter((r) => !slugs.has(r))).toEqual([])
+    expect(refs.filter((r) => !/^s\d+$/.test(r))).toEqual([])
+    expect(map.nodes.flatMap((n) => notDirectIds(n, headings))).toEqual([])
     // 元件實際用的 unitLinksOf 也一個都沒濾掉
     for (const n of map.nodes) expect(unitLinksOf(n, headings)).toHaveLength(n.units.length)
   })
@@ -247,17 +249,26 @@ describe.each(CHECKED_IDS)('文章 %i 的心智圖', (id) => {
     )
     expect(bad.map((b) => b.label)).toEqual([])
   })
+})
 
-  it('它應該在文章重新匯入、標題補上 {#sN} 之後，出處照樣連得到（連到 sN）', async () => {
-    const map = await load()
-    const reimported = extractHeadings(withExplicitIds(body))
-    const sections = reimported.filter((h) => h.depth === 2 || h.depth === 3)
-    expect(sections.map((h) => h.slug)).toEqual(sections.map((...[, i]) => `s${i + 1}`))
-    for (const n of map.nodes) {
-      const links = unitLinksOf(n, reimported)
-      expect(links).toHaveLength(n.units.length)
-      for (const l of links) expect(l.slug).toMatch(/^s\d+$/)
+describe('出處只靠標題文字 slug 後備的檢查', () => {
+  it('它應該抓得出舊的標題 slug 出處（unitLinksOf 連得到、但不是段落 ID）', () => {
+    const headings = extractHeadings('## 速查表 {#s1}\n\n內文\n')
+    const node: MindmapNode = {
+      id: 'n1',
+      parent: null,
+      label: 'x',
+      res_id: null,
+      strength: 'primary',
+      weight: 1,
+      units: [
+        { unit_id: '速查表', count: 1 },
+        { unit_id: 's1', count: 1 },
+        { unit_id: 's9', count: 1 },
+      ],
     }
+    expect(unitLinksOf({ ...node, units: [node.units[0]!] }, headings)).toHaveLength(1)
+    expect(notDirectIds(node, headings)).toEqual(['速查表', 's9'])
   })
 })
 
@@ -266,8 +277,9 @@ describe('文章 17 的 n9「內容是最常用的相關性準則」', () => {
     const map = (await ARTICLE_MINDMAP_DATA[17]!()) as ArticleMindmap
     const n9 = map.nodes.find((n) => n.id === 'n9')!
     expect(n9.text_forms).toContain('相關性準則')
-    expect(n9.units.map((u) => u.unit_id)).toContain('速查表')
+    const cheatSheet = extractHeadings(bodyOf(17)!).find((h) => h.text === '速查表')!
+    expect(n9.units.map((u) => u.unit_id)).toContain(cheatSheet.slug)
     const units = splitUnits(bodyOf(17)!)
-    expect(appears('相關性準則', units.find((u) => u.slug === '速查表')!.text)).toBe(true)
+    expect(appears('相關性準則', units.find((u) => u.slug === cheatSheet.slug)!.text)).toBe(true)
   })
 })
