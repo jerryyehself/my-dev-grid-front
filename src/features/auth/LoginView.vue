@@ -37,14 +37,15 @@ const authError = authErrorCode
     <BaseCard variant="panel" class="w-full max-w-sm gap-6">
       <div class="flex flex-col gap-1">
         <h1 class="text-lg font-bold text-(--text-ink-main)">登入</h1>
-        <p class="text-sm text-(--text-ink-muted)">用 Google／LINE 帳號。</p>
+        <!-- mb-0：蓋掉 .global-page-wrapper p 的 1.25rem 下距（base.css），否則會疊在 card 的 gap-6 上，說明跟按鈕之間變成 44px -->
+        <p class="mb-0 text-sm text-(--text-ink-muted)">用 Google／LINE 帳號。</p>
       </div>
 
       <!-- 不用 BaseHint：那是 10px 的欄位提示，整頁唯一的登入結果放那麼小會看不到 -->
       <p
         v-if="authError"
         role="alert"
-        class="rounded-[6px] border border-(--text-error) px-3 py-2 text-(length:--type-caption-size) text-(--text-error)"
+        class="mb-0 rounded-[6px] border border-(--text-error) px-3 py-2 text-(length:--type-caption-size) text-(--text-error)"
       >
         {{ authError }}
       </p>
