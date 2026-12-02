@@ -26,17 +26,24 @@ function article(id: number, title: string): ArticleDto {
   }
 }
 
+// 有心智圖的文章 id（跟 fixture 一致）；vi.mock 會被提到最上面，所以用 vi.hoisted 先定好
+const { MINDMAP_ID, fetchArticlesOrDemo } = vi.hoisted(() => ({ MINDMAP_ID: 14, fetchArticlesOrDemo: vi.fn() }))
+
 vi.mock('@/api/articles', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/articles')>()),
-  fetchArticlesOrDemo: () =>
-    Promise.resolve({
-      articles: [article(6, '建置工具問答'), article(7, '首頁設計決策'), article(MINDMAP_ID, '有心智圖的那篇')],
-      loadError: null,
-    }),
+  fetchArticlesOrDemo: () => fetchArticlesOrDemo(),
 }))
 
-// 有心智圖的文章 id（跟 fixture 一致）；vi.mock 會被提到最上面，所以用 vi.hoisted 先定好
-const { MINDMAP_ID } = vi.hoisted(() => ({ MINDMAP_ID: 14 }))
+const defaultList = () => ({
+  articles: [article(6, '建置工具問答'), article(7, '首頁設計決策'), article(MINDMAP_ID, '有心智圖的那篇')],
+  loadError: null,
+})
+
+// 每個測試開始都回到預設清單；要別的內容的測試自己再 mockResolvedValue
+beforeEach(() => {
+  fetchArticlesOrDemo.mockReset()
+  fetchArticlesOrDemo.mockResolvedValue(defaultList())
+})
 
 const Stub = { template: '<div />' }
 
@@ -293,5 +300,51 @@ describe('ArticlesView 的排列切換過場', () => {
     await wrapper.findAll('button').find((b) => b.text() === '時間軸')!.trigger('click')
     await flushPromises()
     expect(wrapper.find('.pl-7').exists()).toBe(true)
+  })
+})
+
+describe('ArticlesView 的空狀態與載入失敗', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('它應該在沒有任何已發布的文章時用面板明寫 0，不用錯誤色與驚嘆號，給一個去看實作的出口', async () => {
+    fetchArticlesOrDemo.mockResolvedValue({ articles: [{ ...article(1, '草稿'), status: 0 }], loadError: null })
+    const wrapper = await mountView()
+
+    expect(wrapper.get('[data-test="empty-count"]').text()).toBe('0')
+    expect(wrapper.text()).toContain('已發布的文章')
+    expect(wrapper.text()).toContain('文章發布後會依月份排在這裡。')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('!')
+    expect(wrapper.find('[class*="text-(--text-error)"]').exists()).toBe(false)
+    const link = wrapper.findAll('a').find((a) => a.text() === '先看實作 →')!
+    expect(link.attributes('href')).toBe('/projects')
+  })
+
+  it('它應該在有文章時不顯示空面板', async () => {
+    fetchArticlesOrDemo.mockResolvedValue(defaultList())
+    const wrapper = await mountView()
+
+    expect(wrapper.find('[data-test="empty-count"]').exists()).toBe(false)
+  })
+
+  it('它應該在載入失敗退回示範資料時，上方加提示框，示範文章照常列出，按重新載入重打一次', async () => {
+    fetchArticlesOrDemo.mockResolvedValueOnce({ ...defaultList(), loadError: 'GET /documentations · HTTP 500' })
+    fetchArticlesOrDemo.mockResolvedValue(defaultList())
+    const wrapper = await mountView()
+
+    const alert = wrapper.get('[role="alert"]')
+    expect(alert.text()).toContain('文章清單暫時載不到')
+    expect(alert.text()).toContain('以下是示範資料，不是最新內容。')
+    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('GET /documentations · HTTP 500')
+    expect(wrapper.text()).toContain('建置工具問答')
+
+    await alert.get('button').trigger('click')
+    await flushPromises()
+
+    expect(fetchArticlesOrDemo).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('建置工具問答')
   })
 })

@@ -45,10 +45,17 @@ export const LOADING_PROJECTS_TEXT = '專案載入中…'
 /** 文章清單載入失敗（訪客頁與文章管理頁共用） */
 export const ARTICLES_LOAD_FAILED_TEXT = '文章清單載入失敗，重新整理再試一次。'
 
-/** 空狀態 */
-export const PROJECTS_EMPTY_TEXT = '目前沒有可顯示的專案。'
-export const PROJECTS_NO_MATCH_TEXT = '沒有符合篩選條件的專案。'
-export const ARTICLES_EMPTY_TEXT = '目前沒有已發布的文章。'
+/**
+ * 空狀態（2026-12-02 起，站主選定：面板裡明寫 0；空不是錯誤，不用紅色與驚嘆號）。
+ * 篩選後沒有符合的實作見 PROJECTS_NO_MATCH_TEXT；用詞：PROJECTS 一律是「實作」。
+ */
+export const PROJECTS_EMPTY_LABEL = '已收錄的實作'
+export const PROJECTS_EMPTY_HINT = '目前沒有可顯示的實作。'
+export const PROJECTS_NO_MATCH_TEXT = '沒有符合以下篩選條件的實作：'
+export const PROJECTS_CLEAR_FILTERS_TEXT = '清除全部篩選'
+export const ARTICLES_EMPTY_LABEL = '已發布的文章'
+export const ARTICLES_EMPTY_HINT = '文章發布後會依月份排在這裡。'
+export const ARTICLES_EMPTY_LINK_TEXT = '先看實作 →'
 
 /**
  * 署名：關於頁、文章清單的頁面標題下面、每篇文章的結尾，三處都用這一句。

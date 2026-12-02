@@ -73,6 +73,54 @@ describe('useProjectsFilter', () => {
     expect(filteredProjects.value).toEqual(projects)
   })
 
+  describe('selectedChips（零結果時列出的條件標籤）', () => {
+    const projects = [
+      fakeProject({
+        techniques: [
+          { name: 'Vue', version: '3', category: 'framework' },
+          { name: 'PHP', version: null, category: 'language' },
+          { name: 'Mystery', version: null, category: '' },
+        ],
+      }),
+    ]
+
+    it('它應該在沒選任何條件時是空的', () => {
+      expect(useProjectsFilter(ref(projects)).selectedChips.value).toEqual([])
+    })
+
+    it('它應該照選取的先後列出條件，帶所屬分類名；沒有分類的落到「其他」', () => {
+      const { toggleTag, selectedChips } = useProjectsFilter(ref(projects))
+      toggleTag('PHP')
+      toggleTag('Vue')
+      toggleTag('Mystery')
+
+      expect(selectedChips.value).toEqual([
+        { label: 'PHP', group: '語言' },
+        { label: 'Vue', group: '框架' },
+        { label: 'Mystery', group: '其他' },
+      ])
+    })
+
+    it('它應該在選中的技術不在任何專案裡時照樣列出，分類留空，讓人還是能拿掉', () => {
+      const { toggleTag, selectedChips, filteredProjects } = useProjectsFilter(ref(projects))
+      toggleTag('Ghost')
+
+      expect(selectedChips.value).toEqual([{ label: 'Ghost', group: '' }])
+      expect(filteredProjects.value).toEqual([])
+    })
+
+    it('它應該在 toggleTag 移除單一條件後只剩其餘的，clearFilter 全清', () => {
+      const { toggleTag, clearFilter, selectedChips } = useProjectsFilter(ref(projects))
+      toggleTag('PHP')
+      toggleTag('Vue')
+      toggleTag('PHP')
+      expect(selectedChips.value.map((c) => c.label)).toEqual(['Vue'])
+
+      clearFilter()
+      expect(selectedChips.value).toEqual([])
+    })
+  })
+
   it('它應該依後端的技術子類分組（language→語言、framework→框架…），不再用手寫的對照表', () => {
     const projects = [
       fakeProject({

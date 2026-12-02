@@ -23,6 +23,7 @@ const render = (props: Partial<InstanceType<typeof ProjectsMobileLayout>['$props
       selected: alpha,
       filterGroups: [{ label: '框架', tags: [{ label: 'Vue', count: 1, selected: false }] }],
       selectedTags: new Set<string>(),
+      selectedChips: [],
       ...props,
     },
   })
@@ -58,18 +59,32 @@ describe('ProjectsMobileLayout', () => {
   })
 
   describe('空狀態', () => {
-    it('它應該在整體沒有專案時說「目前沒有可顯示的專案」', () => {
-      const text = render({ projects: [], totalCount: 0, selected: undefined }).text()
+    it('它應該在整體沒有專案時用面板明寫 0', () => {
+      const wrapper = render({ projects: [], totalCount: 0, selected: undefined })
 
-      expect(text).toContain('目前沒有可顯示的專案。')
-      expect(text).not.toContain('沒有符合篩選條件')
+      expect(wrapper.get('[data-test="empty-count"]').text()).toBe('0')
+      expect(wrapper.text()).toContain('目前沒有可顯示的實作。')
+      expect(wrapper.text()).not.toContain('沒有符合以下篩選條件')
     })
 
-    it('它應該在篩選後沒有專案、但整體有專案時說「沒有符合篩選條件的專案」', () => {
-      const text = render({ projects: [], totalCount: 3, selected: undefined }).text()
+    it('它應該在篩選後沒有實作、但整體有實作時列出條件標籤，可逐一移除與全部清除', async () => {
+      const wrapper = render({
+        projects: [],
+        totalCount: 3,
+        selected: undefined,
+        selectedTags: new Set(['Python', 'Vue']),
+        selectedChips: [
+          { label: 'Python', group: '語言' },
+          { label: 'Vue', group: '框架' },
+        ],
+      })
 
-      expect(text).toContain('沒有符合篩選條件的專案。')
-      expect(text).not.toContain('目前沒有可顯示')
+      expect(wrapper.text()).toContain('沒有符合以下篩選條件的實作：')
+      expect(wrapper.text()).not.toContain('目前沒有可顯示')
+      await wrapper.get('button[aria-label="移除 Vue"]').trigger('click')
+      expect(wrapper.emitted('toggleTag')).toEqual([['Vue']])
+      await wrapper.findAll('button').find((b) => b.text() === '清除全部篩選')!.trigger('click')
+      expect(wrapper.emitted('clearFilter')).toHaveLength(1)
     })
   })
 
