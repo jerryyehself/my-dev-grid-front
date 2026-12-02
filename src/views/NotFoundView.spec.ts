@@ -20,19 +20,16 @@ describe('NotFoundView', () => {
     vi.restoreAllMocks()
   })
 
-  it('它應該說明找不到，拿掉小字 404，並給首頁、文章、實作、圖譜四個去處', () => {
+  it('它應該說明找不到、不寫小字 404，也不列去處清單', () => {
     const wrapper = mount(NotFoundView, { global: { plugins: [router] } })
     expect(wrapper.find('h1').text()).toBe('找不到這個頁面')
     expect(wrapper.text()).not.toContain('404')
-    const links = wrapper.findAll('nav a')
-    expect(links.map((a) => a.attributes('href'))).toEqual(['/', '/articles', '/projects', '/graph'])
+    expect(wrapper.find('nav').exists()).toBe(false)
+    expect(wrapper.find('ul').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('可以從這裡繼續')
+    // 唯一的連結或按鈕就是主要動作
+    expect(wrapper.findAll('a, button')).toHaveLength(1)
     // 用詞：PROJECTS 一律是「實作」，不是「專案」
-    expect(links.map((a) => a.text())).toEqual([
-      expect.stringContaining('首頁'),
-      expect.stringContaining('文章'),
-      expect.stringContaining('實作'),
-      expect.stringContaining('圖譜'),
-    ])
     expect(wrapper.text()).not.toContain('專案')
     wrapper.unmount()
   })
