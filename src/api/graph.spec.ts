@@ -25,7 +25,7 @@ describe('fetchGraphOrDemo', () => {
     mockFetch.mockRejectedValue(new TypeError('Failed to fetch'))
     expect(await fetchGraphOrDemo()).toEqual({
       dto: graphDemoFixture,
-      loadError: '資料載入失敗：連不上後端 API（Failed to fetch），下面先放示範資料。',
+      loadError: '連不上後端 API（Failed to fetch）',
     })
   })
 
@@ -33,7 +33,7 @@ describe('fetchGraphOrDemo', () => {
     mockFetch.mockResolvedValue(jsonResponse({}, 500))
     expect(await fetchGraphOrDemo()).toEqual({
       dto: graphDemoFixture,
-      loadError: '資料載入失敗：GET /graph 回傳 HTTP 500，下面先放示範資料。',
+      loadError: 'GET /graph · HTTP 500',
     })
   })
 })

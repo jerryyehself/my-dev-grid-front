@@ -8,6 +8,7 @@ import {
   apiDelete,
   apiGet,
   apiPost,
+  describeLoadError,
 } from './client'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -621,5 +622,28 @@ describe('錯誤回應的 reason', () => {
     expect(error).toBeInstanceOf(ApiHttpError)
     expect((error as ApiHttpError).status).toBe(500)
     expect((error as ApiHttpError).reason).toBeNull()
+  })
+})
+
+describe('describeLoadError（載入失敗提示框的技術細節）', () => {
+  it('它應該對 HTTP 錯誤寫出方法、路徑與狀態碼', () => {
+    expect(describeLoadError(new ApiHttpError(500, '/documentations'))).toBe('GET /documentations · HTTP 500')
+    expect(describeLoadError(new ApiHttpError(404, '/documentations/9', 'GET'))).toBe('GET /documentations/9 · HTTP 404')
+  })
+
+  it('它應該對網路層失敗（TypeError）說連不上後端', () => {
+    expect(describeLoadError(new TypeError('Failed to fetch'))).toBe('連不上後端 API（Failed to fetch）')
+  })
+
+  it('它應該對其他錯誤只寫它自己的 message，不硬說成連不上', () => {
+    expect(describeLoadError(new Error("Scope 'project' 不存在，無法過濾 Implementation"))).toBe(
+      "Scope 'project' 不存在，無法過濾 Implementation",
+    )
+    expect(describeLoadError('boom')).toBe('boom')
+  })
+
+  it('它應該不帶「示範資料」「下面先放」這類句子（那是元件的白話說明，不是技術細節）', () => {
+    expect(describeLoadError(new ApiHttpError(503, '/graph'))).not.toMatch(/示範|下面/)
+    expect(describeLoadError(new TypeError('x'))).not.toMatch(/示範|下面/)
   })
 })

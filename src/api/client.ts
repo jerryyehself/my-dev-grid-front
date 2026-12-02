@@ -126,16 +126,17 @@ async function readErrorBody(res: Response): Promise<ApiErrorBody | null> {
 }
 
 /**
- * 「載入失敗、改用示範資料」那一行錯誤訊息的內容。這行是給站主看的，所以直接講實際出了什麼事
- * （2026-10-02 站主指定，copy-language 的訪客用語規則不適用）：HTTP 錯誤寫出請求方法、路徑跟狀態碼，
- * 其他（網路層 fetch 失敗等）寫出錯誤本身的 message。
+ * 載入失敗提示框（LoadFailedNotice）裡那行等寬小字的內容，給站主對照用，所以直接講實際出了什麼事：
+ * HTTP 錯誤寫出請求方法、路徑跟狀態碼；網路層 fetch 失敗（TypeError）寫「連不上後端 API」加原始 message；
+ * 其他錯誤（例如後端回的資料不合預期）只寫它自己的 message，不硬說成連不上。
+ * 白話標題與「以下是示範資料」由元件負責，這裡只放技術細節（2026-12-02 起；以前整句寫在這裡）。
  */
 export function describeLoadError(e: unknown): string {
   if (e instanceof ApiHttpError) {
-    return `資料載入失敗：${e.method} ${e.path} 回傳 HTTP ${e.status}，下面先放示範資料。`
+    return `${e.method} ${e.path} · HTTP ${e.status}`
   }
   const message = e instanceof Error ? e.message : String(e)
-  return `資料載入失敗：連不上後端 API（${message}），下面先放示範資料。`
+  return e instanceof TypeError ? `連不上後端 API（${message}）` : message
 }
 
 /**

@@ -157,6 +157,23 @@ shown or hidden, `role="switch"`. Its "on" track uses the same
 "this is on/selected". First use: the home graph's 間接關聯 switch. It is off
 by default because the user wanted a less cluttered first view.
 
+**Solid primary button — `BaseButton variant="solid"`** (added 2026-12-02,
+approved by the owner, 2026-12-02). The site's only other button
+looks are thin mono pills; the single most important action of an error or
+exception state needed something stronger. Values: fill `--bg-selected`, text
+`--text-on-selected` (the same pair as `BaseSegmented`/`BaseSwitch`, so navy in
+the light theme and **brass in the dark theme** — never a hard-coded navy,
+which disappears into the dark page), 6px radius, `min-h-11` (44px), 16px
+horizontal padding, caption size (14px), bold, sans (not the mono the other
+variants use), hover `/90`. Pass `to` to render a `RouterLink` (`<a>`) with the
+same look for in-site navigation ("回首頁"); without `to` it is a `<button>`.
+**Rule: one per state, only for that state's single primary action** (404:
+「回上一頁」／「回首頁」; load-failed panel: 「重新載入」; rejected login: 「回首頁」).
+Secondary actions beside it are text links. Do not use it for toolbar,
+filter or form controls, and not inside the `LoadFailedNotice` notice box,
+where the page's real content (the demo data) is the main thing and the
+button is an outlined 6px box like the login buttons.
+
 **Where a shared component's values come from** (added 2026-09-16, after getting
 this wrong): when the role already exists in a design canvas's `<style>` block
 (`.lbl`, `.hint`, `.fld`, `.chip` in the article-editor canvas), that block is
@@ -565,7 +582,7 @@ like `bg-red-600`.
   `BaseTag` example above on reaching for a semantic color only when a real
   alert-level distinction exists. Errors use `--text-error`.
 - **One primary action per area.** The main action uses `BaseButton`
-  `primary`; secondary ones (cancel, back) use `ghost` or a text link, so the
+  `primary` (or `solid` on an error/exception state, see above); secondary ones (cancel, back) use `ghost` or a text link, so the
   eye lands on the right first step.
 
 ### Avoiding AI-generated-design clichés

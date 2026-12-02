@@ -95,8 +95,11 @@ When a new term is settled with the user, add a row here **and** record the deci
 
 **Interactive microcopy on visitor pages** (patterns from `design:ux-copy`)
 - Errors: what happened + why + what to do (「文章清單載入失敗，重新整理再試一次。」 already follows it).
-  - **Exception: load-failure notices (`LoadFailedNotice`) are for the site owner, not visitors** (2026-10-02, user: 「開發用語不需要吧 這我自己看的錯誤訊息而已」). They name the failing request and status in developer terms, e.g. 「資料載入失敗：GET /graph 回傳 HTTP 500，下面先放示範資料。」 Don't rewrite them into visitor wording, and don't send them through ux-review.
-- Empty states: what this is + why it's empty + how to start, when there is a way to start.
+  - **Load-failure states (`LoadFailedNotice`, 2026-12-02; replaces the 2026-10-02 owner-only rule)** speak to visitors first: a plain title (「文章清單暫時載不到」), one line (「以下是示範資料，不是最新內容。」 when demo data stands in; 「資料暫時取不到，過一會兒再試一次。」 when nothing does), and 「重新載入」. The developer detail (「GET /scopes · HTTP 500」, from `describeLoadError()`) stays, but only as one small mono line underneath — it is not the message. Never show a raw backend sentence to visitors.
+  - **Server error is not "not found"**: a 404 says 「找不到…」; 5xx, offline and other errors say the load failed. Never use 「找不到」 for a failure.
+  - **A rejected login (`?auth_error=not_authorized`) says one line, 「這個帳號沒有開放登入」, plus 「回首頁」, no login buttons** (retrying the same account cannot work). Not "登入失敗".
+  - **Don't promise what the code doesn't do.** The owner's wording for being sent to the login page was 「這個頁面需要登入，登入後會回到原本的頁面」, but login success currently always goes to /admin, so the page says only 「這個頁面需要登入。」 until the return-to-page redirect is wired up.
+- Empty states: what this is + why it's empty + how to start, when there is a way to start. In a panel the zero is written as `0` with what it counts (「0」「已發布的文章」), never red, never an exclamation mark. A filtered-to-nothing list names the active filters as removable chips and offers 「清除全部篩選」.
 
 ## Claims must match the data
 
