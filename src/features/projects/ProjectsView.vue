@@ -34,7 +34,7 @@ const { selectedTags, selectedChips, filterGroups, toggleTag, clearFilter, filte
   useProjectsFilter(projects)
 
 // 兩種方式連到這裡都是帶後端的專案 id：首頁近況板點某個專案帶 ?project=<id>，圖譜節點的
-// 「看這個專案」帶 ?implementation=<id>（見 graphNodeLink.ts）。一進來就選那一筆；
+// 「看這個實作」帶 ?implementation=<id>（見 graphNodeLink.ts）。一進來就選那一筆；
 // 以前一律連到 /projects，點 isbn-scanner 卻看到清單第一筆的 idea-trigger。
 // 以前網址上是 PROJ-YYYY-NN 顯示編號，編號拿掉後那種舊連結對不到專案，退回選第一筆。
 // 已知限制，見 docs/tech-debt.md「舊的 PROJ 編號連結退回選最新專案」。

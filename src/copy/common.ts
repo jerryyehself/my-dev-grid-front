@@ -40,7 +40,7 @@ export const FOOTER_TEXT = '© 2026 Jerry Yeh'
 /** 載入中 */
 export const LOADING_TEXT = '載入中…'
 export const LOADING_GRAPH_TEXT = '圖譜載入中…'
-export const LOADING_PROJECTS_TEXT = '專案載入中…'
+export const LOADING_PROJECTS_TEXT = '實作載入中…'
 
 /** 文章清單載入失敗（訪客頁與文章管理頁共用） */
 export const ARTICLES_LOAD_FAILED_TEXT = '文章清單載入失敗，重新整理再試一次。'

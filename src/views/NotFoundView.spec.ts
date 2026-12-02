@@ -33,7 +33,7 @@ describe('NotFoundView', () => {
       expect.stringContaining('實作'),
       expect.stringContaining('圖譜'),
     ])
-    expect(wrapper.text()).not.toContain('專案。')
+    expect(wrapper.text()).not.toContain('專案')
     wrapper.unmount()
   })
 

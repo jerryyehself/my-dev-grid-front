@@ -90,7 +90,7 @@ defineExpose({
                 : 'border-(--border-shelf) text-(--text-ink-body) hover:border-(--text-accent)/40'
             "
             :aria-pressed="tag.selected"
-            :aria-label="`${tag.label}，${tag.count} 個專案`"
+            :aria-label="`${tag.label}，${tag.count} 個實作`"
             @click="emit('toggleTag', tag.label)"
           >
             {{ tag.label }}
@@ -114,8 +114,8 @@ defineExpose({
     </div>
 
     <p v-if="projects.length > 0" class="m-0 mb-2 text-left text-(length:--type-label-size) leading-(--type-label-leading) text-(--text-ink-muted)" aria-live="polite">
-      <template v-if="selectedTags.size > 0">{{ projects.length }} / {{ totalCount }} 個專案符合篩選，</template>
-      <template v-else>{{ totalCount }} 個專案，</template>由新到舊排列
+      <template v-if="selectedTags.size > 0">{{ projects.length }} / {{ totalCount }} 個實作符合篩選，</template>
+      <template v-else>{{ totalCount }} 個實作，</template>由新到舊排列
     </p>
     <template v-if="projects.length === 0">
       <BaseEmptyPanel v-if="totalCount === 0" :label="PROJECTS_EMPTY_LABEL" :hint="PROJECTS_EMPTY_HINT" />

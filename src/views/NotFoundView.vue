@@ -17,7 +17,7 @@ import BaseButton from '@/components/BaseButton.vue'
 const LINKS = [
   { to: '/', text: '首頁', desc: '路線、新收錄與知識網路' },
   { to: '/articles', text: '文章', desc: '開發筆記與技術文章' },
-  { to: '/projects', text: '實作', desc: '做過的專案' },
+  { to: '/projects', text: '實作', desc: '做過的實作' },
   { to: '/graph', text: '圖譜', desc: '文件、技術與實作之間的關係' },
 ]
 

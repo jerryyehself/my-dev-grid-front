@@ -231,7 +231,7 @@ describe('ProjectsView 手機版', () => {
 
     expect(wrapper.find('#project-filter-panel').exists()).toBe(true)
     expect(wrapper.findAll('h3')).toHaveLength(0)
-    expect(wrapper.text()).toContain('3 個專案，由新到舊排列')
+    expect(wrapper.text()).toContain('3 個實作，由新到舊排列')
     expect(wrapper.text()).not.toContain('PROJ-')
   })
 
