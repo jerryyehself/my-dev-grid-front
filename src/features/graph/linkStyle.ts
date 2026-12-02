@@ -9,11 +9,12 @@ import { withAlpha } from './colorScale'
 // | 沒有選取，被顯示層篩掉的連線  | --edge-real   | 0.22   | 1.5  |
 // | 碰到選取點／路徑上的連線      | --text-accent | 1      | 2.2  |
 
-// 一般直接連線的基準值
-const LINK_WIDTH = 1.5
-const LINK_FOCUS_WIDTH = 2.2
+// 一般直接連線的基準值。export 出去給首頁桌機版的 SVG（features/home/HomeGraphMap.vue）用同一組數字，
+// 兩邊不各寫一份
+export const LINK_WIDTH = 1.5
+export const LINK_FOCUS_WIDTH = 2.2
 // 有選取時，沒碰到選取點（或被顯示層篩掉）的連線
-const LINK_DIM_ALPHA = 0.18
+export const LINK_DIM_ALPHA = 0.18
 // 沒有選取時，被顯示層篩掉的連線
 const LINK_FILTER_DIM_ALPHA = 0.22
 
@@ -51,7 +52,17 @@ export function isAboutLink(predicate: string | null | undefined): boolean {
   return predicate != null && ABOUT_PREDICATES.includes(predicate)
 }
 
-const ABOUT_MARKER_RADIUS = 3
+export const ABOUT_MARKER_RADIUS = 3
+
+// 節點的同一組狀態值（畫布在 KnowledgeGraphCanvas.vue 的 nodeCanvasObject 用，首頁 SVG 也用）：
+// 有選取時沒關聯的節點淡到 0.22；外框平常 1px，選取中的節點 2px，路徑（路線）上的節點 2.5px
+export const NODE_DIM_ALPHA = 0.22
+export const NODE_OUTLINE_WIDTH = 1
+export const NODE_FOCUS_OUTLINE_WIDTH = 2
+export const NODE_PATH_OUTLINE_WIDTH = 2.5
+// 節點外框的白色描邊（淺色、深色主題各一個值）
+export const NODE_OUTLINE_LIGHT = 'rgba(255, 255, 255, 0.38)'
+export const NODE_OUTLINE_DARK = 'rgba(255, 255, 255, 0.16)'
 
 // 中點圈：描邊的顏色與寬度直接用該條線的（hover／選取時跟著變 accent 與 2.2，淡出時跟著淡出），
 // 填色是畫布底色，把圈裡面的線蓋掉才是空心。

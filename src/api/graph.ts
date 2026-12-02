@@ -19,6 +19,15 @@ export interface GraphNodeDto {
   // 2026-10-04 以前的示範資料快照沒有這兩個欄位，所以是 optional
   subtype?: string | null
   url?: string | null
+  // 節點加入這個網站的時間（Y-m-d H:i:s，後端時區 UTC）。2026-10-02 首次匯入的資料以匯入當天為基準；
+  // 沒登入時未公開文件是 null。首頁網路圖的「新收錄」記號用它
+  added_at?: string | null
+  // 文件是否已公開；技術、實作一律 true。舊後端沒有這個欄位
+  active?: boolean
+  // 首頁網路圖的座標（單位 pt，原點左上、y 向下），後端依沒登入時看得到的公開圖排好。
+  // 未公開的文件、登入才看得到的不公開實作、上次排版之後才加入的節點是 null；舊後端沒有這兩個欄位
+  x?: number | null
+  y?: number | null
 }
 
 export interface GraphEdgeDto {
@@ -27,6 +36,9 @@ export interface GraphEdgeDto {
   predicate: string | null
   label: string | null
   relation_id: number | null
+  // 這條關係加入網站的時間（Y-m-d H:i:s，UTC）。開始記錄之前就存下來的關係是 null，不回補；
+  // 沒登入時連到未公開文件的關係也是 null。首頁網路圖的「新收錄」用它。舊後端沒有這個欄位
+  added_at?: string | null
   /** @deprecated 後端之後會移除這個欄位；現在一律是 false，前端不再依它改變畫面 */
   stale?: boolean
 }
@@ -34,6 +46,8 @@ export interface GraphEdgeDto {
 export interface GraphDto {
   nodes: GraphNodeDto[]
   edges: GraphEdgeDto[]
+  // 首頁網路圖整張圖的外框（pt）。後端從來沒排好過版面時是 null；舊後端沒有這個欄位
+  layout?: { width: number; height: number } | null
 }
 
 export function fetchGraph(): Promise<GraphDto> {
