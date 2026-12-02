@@ -30,7 +30,7 @@ const load = async () => {
 
 onMounted(load)
 
-const { selectedTags, selectedChips, filterGroups, toggleTag, clearFilter, filteredProjects } =
+const { selectedTags, filterGroups, toggleTag, clearFilter, filteredProjects } =
   useProjectsFilter(projects)
 
 // 兩種方式連到這裡都是帶後端的專案 id：首頁近況板點某個專案帶 ?project=<id>，圖譜節點的
@@ -113,7 +113,6 @@ watch([selectedId, filteredProjects], async () => {
           :selected-id="selectedId"
           :filter-groups="filterGroups"
           :has-selection="selectedTags.size > 0"
-          :selected-chips="selectedChips"
           @select="pick"
           @toggle-tag="toggleTag"
           @clear-filter="clearFilter"
@@ -131,7 +130,6 @@ watch([selectedId, filteredProjects], async () => {
       :selected="selected"
       :filter-groups="filterGroups"
       :selected-tags="selectedTags"
-      :selected-chips="selectedChips"
       @select="pick"
       @toggle-tag="toggleTag"
       @clear-filter="clearFilter"

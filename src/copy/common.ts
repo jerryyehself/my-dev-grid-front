@@ -47,12 +47,10 @@ export const ARTICLES_LOAD_FAILED_TEXT = '文章清單載入失敗，重新整�
 
 /**
  * 空狀態（2026-12-02 起，站主選定：面板裡明寫 0；空不是錯誤，不用紅色與驚嘆號）。
- * 篩選後沒有符合的實作見 PROJECTS_NO_MATCH_TEXT；用詞：PROJECTS 一律是「實作」。
+ * 用詞：PROJECTS 一律是「實作」。
  */
 export const PROJECTS_EMPTY_LABEL = '已收錄的實作'
 export const PROJECTS_EMPTY_HINT = '目前沒有可顯示的實作。'
-export const PROJECTS_NO_MATCH_TEXT = '沒有符合以下篩選條件的實作：'
-export const PROJECTS_CLEAR_FILTERS_TEXT = '清除全部篩選'
 export const ARTICLES_EMPTY_LABEL = '已發布的文章'
 export const ARTICLES_EMPTY_HINT = '文章發布後會依月份排在這裡。'
 export const ARTICLES_EMPTY_LINK_TEXT = '先看實作 →'

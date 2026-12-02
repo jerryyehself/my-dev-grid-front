@@ -37,12 +37,6 @@ export interface ProjectsFilterTag {
   selected: boolean
 }
 
-/** 目前套用中的一個篩選條件（零結果時列成可以逐一移除的標籤）；group 是它所屬的分類，查不到時是空字串 */
-export interface ProjectsFilterChip {
-  label: string
-  group: string
-}
-
 export interface ProjectsFilterGroupData {
   label: string
   tags: ProjectsFilterTag[]
@@ -88,15 +82,6 @@ export function useProjectsFilter(projects: Ref<Project[]>) {
     }))
   })
 
-  // 套用中的條件，順序照選取的先後。分類從技術統計查；選中的技術已經不在任何專案裡時查不到，
-  // 分類留空，標籤照樣列出來，讓使用者還是能一個個拿掉
-  const selectedChips = computed<ProjectsFilterChip[]>(() =>
-    [...selectedTags.value].map((label) => {
-      const category = techniqueStats.value.get(label)?.category
-      return { label, group: category === undefined ? '' : (CATEGORY_LABEL[category] ?? '其他') }
-    }),
-  )
-
   const toggleTag = (tag: string) => {
     const next = new Set(selectedTags.value)
     if (next.has(tag)) next.delete(tag)
@@ -113,5 +98,5 @@ export function useProjectsFilter(projects: Ref<Project[]>) {
     return projects.value.filter((p) => techniquesOf(p).some((t) => selectedTags.value.has(t.name)))
   })
 
-  return { selectedTags, selectedChips, filterGroups, toggleTag, clearFilter, filteredProjects }
+  return { selectedTags, filterGroups, toggleTag, clearFilter, filteredProjects }
 }

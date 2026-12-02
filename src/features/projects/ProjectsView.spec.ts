@@ -133,7 +133,7 @@ describe('ProjectsView 選取與深層連結', () => {
     fetchProjects.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const wrapper = await mountAt('/projects')
     expect(wrapper.get('[role="alert"]').text()).toContain('實作清單暫時載不到')
-    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('連不上後端 API（Failed to fetch）')
+    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('連不上網路')
     // 不再把後端的原始錯誤句直接給訪客看，也不再有「重試」那顆舊的膠囊鈕
     expect(wrapper.text()).not.toContain('重試')
 
@@ -161,7 +161,6 @@ describe('ProjectsView 桌機版', () => {
 
     expect(wrapper.get('[data-test="empty-count"]').text()).toBe('0')
     expect(wrapper.text()).toContain('目前沒有可顯示的實作。')
-    expect(wrapper.text()).not.toContain('沒有符合以下篩選條件')
   })
 
   it('它應該不顯示手機版的篩選鈕', async () => {

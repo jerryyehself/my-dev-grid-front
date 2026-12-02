@@ -23,7 +23,6 @@ const render = (props: Partial<InstanceType<typeof ProjectsListPanel>['$props']>
       selectedId: '1',
       filterGroups: [{ label: '框架', tags: [{ label: 'Vue', count: 1, selected: false }] }],
       hasSelection: false,
-      selectedChips: [],
       ...props,
     },
   })
@@ -88,13 +87,12 @@ describe('ProjectsListPanel', () => {
   })
 
   describe('空狀態', () => {
-    it('它應該在整體沒有專案時用面板明寫 0，不列篩選條件', () => {
+    it('它應該在整體沒有專案時用面板明寫 0', () => {
       const wrapper = render({ projects: [], totalCount: 0 })
 
       expect(wrapper.get('[data-test="empty-count"]').text()).toBe('0')
       expect(wrapper.text()).toContain('已收錄的實作')
       expect(wrapper.text()).toContain('目前沒有可顯示的實作。')
-      expect(wrapper.text()).not.toContain('沒有符合以下篩選條件')
       expect(wrapper.text()).not.toContain('專案')
       expect(wrapper.find('h3').exists()).toBe(false)
       // 空不是錯誤：沒有 alert、沒有驚嘆號
@@ -102,43 +100,9 @@ describe('ProjectsListPanel', () => {
       expect(wrapper.text()).not.toContain('!')
     })
 
-    it('它應該在篩選後沒有實作、但整體有實作時，把套用中的條件列成標籤，可逐一移除與全部清除', async () => {
-      const wrapper = render({
-        projects: [],
-        totalCount: 3,
-        hasSelection: true,
-        selectedChips: [
-          { label: 'Python', group: '語言' },
-          { label: 'Vue', group: '框架' },
-        ],
-      })
-
-      expect(wrapper.text()).toContain('沒有符合以下篩選條件的實作：')
-      expect(wrapper.text()).not.toContain('目前沒有可顯示')
-      expect(wrapper.find('[data-test="empty-count"]').exists()).toBe(false)
-      const chips = wrapper.findAll('[data-test="projects-no-match"] li')
-      expect(chips.map((c) => c.text())).toEqual(['語言Python', '框架Vue'])
-
-      // 移除單一條件：只發出那一個技術的 toggleTag
-      await wrapper.get('button[aria-label="移除 Python"]').trigger('click')
-      expect(wrapper.emitted('toggleTag')).toEqual([['Python']])
-      expect(wrapper.emitted('clearFilter')).toBeUndefined()
-
-      // 清除全部
-      await wrapper.findAll('button').find((b) => b.text() === '清除全部篩選')!.trigger('click')
-      expect(wrapper.emitted('clearFilter')).toHaveLength(1)
-    })
-
-    it('它應該在條件所屬分類查不到時照樣列出標籤，讓人還是能拿掉', () => {
-      const wrapper = render({ projects: [], totalCount: 3, selectedChips: [{ label: 'Ghost', group: '' }] })
-
-      expect(wrapper.findAll('[data-test="projects-no-match"] li').map((c) => c.text())).toEqual(['Ghost'])
-    })
-
     it('它應該在有專案時不顯示空狀態文字', () => {
       const wrapper = render()
 
-      expect(wrapper.text()).not.toContain('沒有符合篩選條件')
       expect(wrapper.text()).not.toContain('目前沒有可顯示')
       expect(wrapper.text()).toContain('1 筆｜依開始日期')
     })

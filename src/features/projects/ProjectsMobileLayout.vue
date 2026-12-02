@@ -4,9 +4,8 @@ import BaseTag from '@/components/BaseTag.vue'
 import type { Project } from '@/api/projects'
 import { techniqueLabel } from '@/api/techniqueLabel'
 import { useListReflow } from '@/composables/useListReflow'
-import { orderedTechniques, type ProjectsFilterChip, type ProjectsFilterGroupData } from './useProjectsFilter'
+import { orderedTechniques, type ProjectsFilterGroupData } from './useProjectsFilter'
 import BaseEmptyPanel from '@/components/BaseEmptyPanel.vue'
-import ProjectsNoMatch from './ProjectsNoMatch.vue'
 import { PROJECTS_EMPTY_HINT, PROJECTS_EMPTY_LABEL } from '@/copy/common'
 
 // 手機版版面：2026-11 桌機版重做之後，手機版維持原本的樣子（篩選面板收合、清單與詳情上下堆疊），
@@ -19,8 +18,6 @@ const props = defineProps<{
   selected: Project | undefined
   filterGroups: ProjectsFilterGroupData[]
   selectedTags: ReadonlySet<string>
-  /** 套用中的篩選條件（含所屬分類），篩選後沒有符合時列出來讓人逐一移除 */
-  selectedChips: ProjectsFilterChip[]
 }>()
 const emit = defineEmits<{ select: [id: string]; toggleTag: [label: string]; clearFilter: [] }>()
 
@@ -117,12 +114,8 @@ defineExpose({
       <template v-if="selectedTags.size > 0">{{ projects.length }} / {{ totalCount }} 個實作符合篩選，</template>
       <template v-else>{{ totalCount }} 個實作，</template>由新到舊排列
     </p>
-    <template v-if="projects.length === 0">
-      <BaseEmptyPanel v-if="totalCount === 0" :label="PROJECTS_EMPTY_LABEL" :hint="PROJECTS_EMPTY_HINT" />
-      <div v-else class="rounded-xl border border-(--border-shelf) bg-(--bg-paper-light)">
-        <ProjectsNoMatch :chips="selectedChips" @remove="emit('toggleTag', $event)" @clear="emit('clearFilter')" />
-      </div>
-    </template>
+    <!-- 篩選是 OR、選項只列有實作用到的技術，篩選後不會是零筆，所以只有「整體沒有實作」一種空狀態 -->
+    <BaseEmptyPanel v-if="projects.length === 0" :label="PROJECTS_EMPTY_LABEL" :hint="PROJECTS_EMPTY_HINT" />
 
     <div v-else class="grid grid-cols-1 overflow-hidden rounded-xl border border-(--border-shelf) bg-(--bg-paper-light)">
       <!-- 高度刻意切在第四筆的一半（262px，每筆約 75px），露出半筆讓人看得出盒子可以往下捲；

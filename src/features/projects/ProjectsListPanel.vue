@@ -5,9 +5,8 @@ import ProjectsFilterPanel from './ProjectsFilterPanel.vue'
 import ProjectsYearList from './ProjectsYearList.vue'
 import { STICKY_TOP_PX } from '@/layouts/stickyOffset'
 import { groupProjectsByYear } from './groupProjectsByYear'
-import type { ProjectsFilterChip, ProjectsFilterGroupData } from './useProjectsFilter'
+import type { ProjectsFilterGroupData } from './useProjectsFilter'
 import BaseEmptyPanel from '@/components/BaseEmptyPanel.vue'
-import ProjectsNoMatch from './ProjectsNoMatch.vue'
 import { PROJECTS_EMPTY_HINT, PROJECTS_EMPTY_LABEL } from '@/copy/common'
 
 // 桌機版左欄：一個有框、不透明表面的面板，裡面由上到下是「筆數｜篩選鈕」、
@@ -22,13 +21,11 @@ import { PROJECTS_EMPTY_HINT, PROJECTS_EMPTY_LABEL } from '@/copy/common'
 // 篩選面板會把空間吃光，列表看不到也點不到（見 ProjectsFilterPanel）。
 const props = defineProps<{
   projects: Project[]
-  /** 篩選前的專案總數，沒有專案時的空狀態要分得出「沒有專案」跟「篩選後沒有」 */
+  /** 篩選前的專案總數，用在筆數文字 */
   totalCount: number
   selectedId: string
   filterGroups: ProjectsFilterGroupData[]
   hasSelection: boolean
-  /** 套用中的篩選條件，篩選後沒有符合時列出來讓人逐一移除 */
-  selectedChips: ProjectsFilterChip[]
 }>()
 const emit = defineEmits<{ select: [id: string]; toggleTag: [label: string]; clearFilter: [] }>()
 
@@ -71,8 +68,8 @@ defineExpose({ revealSelected: () => list.value?.revealSelected() })
     />
 
     <ProjectsYearList v-if="projects.length" ref="list" :groups="groups" :selected-id="selectedId" @select="emit('select', $event)" />
-    <!-- 沒有任何實作：面板裡明寫 0（外層已經有框，不再包一層）；有實作但篩選後沒有符合：列出條件讓人逐一移除 -->
-    <BaseEmptyPanel v-else-if="totalCount === 0" :framed="false" :label="PROJECTS_EMPTY_LABEL" :hint="PROJECTS_EMPTY_HINT" />
-    <ProjectsNoMatch v-else :chips="selectedChips" @remove="emit('toggleTag', $event)" @clear="emit('clearFilter')" />
+    <!-- 沒有任何實作：面板裡明寫 0（外層已經有框，不再包一層）。篩選是 OR、選項只列有實作用到的技術，
+         篩選後不會是零筆，所以不另做「篩選後沒有符合」的狀態 -->
+    <BaseEmptyPanel v-else :framed="false" :label="PROJECTS_EMPTY_LABEL" :hint="PROJECTS_EMPTY_HINT" />
   </div>
 </template>
