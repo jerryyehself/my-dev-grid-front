@@ -672,8 +672,8 @@ describe('describeLoadError（載入失敗提示框的細節小字）', () => {
     { label: '字串', e: 'boom' },
     { label: 'null', e: null },
     { label: '物件', e: { message: 'secret detail' } },
-  ])('它應該對其他錯誤（$label）只寫通用的「資料暫時取不到」，不顯示原始 message', ({ e }) => {
-    expect(describeLoadError(e)).toBe('資料暫時取不到')
+  ])('它應該對其他錯誤（$label）回空字串（沒有細節可講），不顯示原始 message', ({ e }) => {
+    expect(describeLoadError(e)).toBe('')
   })
 
   it('它應該不帶「示範資料」「下面先放」這類句子（那是元件的白話說明，不是技術細節）', () => {

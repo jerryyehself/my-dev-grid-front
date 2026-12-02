@@ -221,7 +221,7 @@ const folderArticles = computed(() => {
     </BaseLoadingBlock>
 
     <template v-else>
-    <LoadFailedNotice v-if="fallbackError" title="文章清單暫時載不到" :message="fallbackError" :retry="load" class="mb-4" />
+    <LoadFailedNotice v-if="fallbackError !== null" title="文章清單暫時載不到" :message="fallbackError" :retry="load" class="mb-4" />
     <!-- 時間軸／分類夾切換：舊排列先淡出（panel-close）再讓新排列淡入（panel-open），兩種排列不會疊在一起。
          動畫在 main.css 的 view-swap-*；鍵盤觸發時時長歸零、減少動態時壓成 0.01ms，所以不用另外判斷。
          只用在列表頁，文章閱讀頁不加 -->
