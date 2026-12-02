@@ -95,7 +95,7 @@ watch([selectedId, filteredProjects], async () => {
 
     <!-- 載入失敗：跟全站同一個元件（以前這裡自己畫一套，還把後端的原始錯誤句直接給訪客看）。
          實作清單沒有示範資料頂替，所以是整塊面板，不是提示框 -->
-    <LoadFailedNotice v-else-if="error" variant="panel" title="實作清單暫時載不到" :message="error" :retry="load" class="mt-2" />
+    <LoadFailedNotice v-else-if="error !== null" variant="panel" title="實作清單暫時載不到" :message="error" :retry="load" class="mt-2" />
 
     <!-- 桌機：左欄 320（有框的列表面板）＋間距 64＋右欄詳情（寬度吃剩下的，內容欄 1072 時是 688）。
          頁面標題（kicker＋英文 H1）是全站共用的，不在這裡。mt-2：通用表頭下方原本只留 32px，

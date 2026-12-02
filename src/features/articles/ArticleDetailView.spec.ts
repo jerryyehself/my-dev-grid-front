@@ -261,6 +261,26 @@ describe('ArticleDetailView', () => {
       expect(wrapper.find('a[href="/articles"]').exists()).toBe(true)
     })
 
+    it('它應該在內部 Error 時照樣顯示載入失敗面板（不是空白頁），沒有細節小字、不露原始訊息', async () => {
+      fetchArticleOrDemo.mockRejectedValue(new Error('找不到 post（0030）分類，文章沒有地方掛'))
+      const wrapper = await mountAt(999)
+
+      expect(wrapper.get('[role="alert"]').text()).toContain('這篇文章暫時載不到')
+      expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('post（0030）')
+      expect(wrapper.text()).not.toContain('找不到這篇文章')
+      expect(wrapper.findAll('button').some((b) => b.text() === '重新載入')).toBe(true)
+    })
+
+    it('它應該在示範文章頂替、失敗原因是空字串時仍顯示文章與提示框（空字串不等於沒有失敗）', async () => {
+      fetchArticleOrDemo.mockResolvedValue({ article: LIST[2], loadError: '' })
+      const wrapper = await mountAt(3)
+
+      expect(wrapper.find('h1').text()).toBe('C 中間')
+      expect(wrapper.get('[role="alert"]').text()).toContain('以下是示範資料，不是最新內容。')
+      expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+    })
+
     it('它應該在按重新載入時重打一次，成功就顯示文章', async () => {
       fetchArticleOrDemo.mockRejectedValueOnce(new ApiHttpError(500, '/documentations/3'))
       fetchArticleOrDemo.mockResolvedValue({ article: LIST[2], loadError: null })

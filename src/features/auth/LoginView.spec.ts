@@ -104,10 +104,34 @@ describe('LoginView：只用 Google／LINE 登入', () => {
     })
   })
 
-  it('它應該在不認得的錯誤代碼時帶出代碼', async () => {
-    const wrapper = await mountLogin('?auth_error=xyz')
+  it('它應該在認得的錯誤代碼 state_expired 時顯示它自己的說明，登入鈕留著', async () => {
+    const wrapper = await mountLogin('?auth_error=state_expired')
 
-    expect(wrapper.find('[role="alert"]').text()).toBe('登入失敗（錯誤代碼：xyz），請再試一次。')
+    expect(wrapper.find('[role="alert"]').text()).toBe('登入沒有完成，請再試一次。')
+    expect(wrapper.findAll('a').map((a) => a.text())).toEqual(['用 Google 登入', '用 LINE 登入'])
+  })
+
+  it.each([
+    { label: '一般字串', code: 'xyz' },
+    { label: 'HTML 片段', code: '<script>x' },
+    { label: '近似已知代碼', code: 'not_authorized2' },
+    { label: '大小寫不同的已知代碼', code: 'STATE_EXPIRED' },
+    { label: 'Object 原型上的屬性名', code: 'constructor' },
+    { label: '很長的字串', code: 'a'.repeat(300) },
+    { label: '中文', code: '假的錯誤訊息' },
+  ])('它應該在不認得的錯誤代碼（$label）時只顯示同一句通用說明，不回顯代碼', async ({ code }) => {
+    const wrapper = await mountLogin(`?auth_error=${encodeURIComponent(code)}`)
+
+    expect(wrapper.find('[role="alert"]').text()).toBe('登入失敗，請再試一次。')
+    expect(wrapper.text()).not.toContain(code)
+    expect(wrapper.html()).not.toContain(code)
+    expect(wrapper.findAll('a').map((a) => a.text())).toEqual(['用 Google 登入', '用 LINE 登入'])
+  })
+
+  it('它應該在 auth_error 重複出現（陣列）時當成沒有錯誤代碼', async () => {
+    const wrapper = await mountLogin('?auth_error=a&auth_error=b')
+
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('它應該在沒有錯誤時不顯示錯誤框', async () => {

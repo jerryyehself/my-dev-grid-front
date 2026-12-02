@@ -1,7 +1,7 @@
 <template>
-  <BaseLoadingBlock v-if="!ready && !loadError && !notFound" height="320px">{{ LOADING_TEXT }}</BaseLoadingBlock>
+  <BaseLoadingBlock v-if="!ready && loadError === null && !notFound" height="320px">{{ LOADING_TEXT }}</BaseLoadingBlock>
   <!-- 伺服器出錯或連不上（沒有同 id 的示範文章可頂替）：說載入失敗、給重新載入，不要說成「找不到這篇文章」 -->
-  <div v-else-if="loadError" class="flex flex-col items-start gap-4">
+  <div v-else-if="loadError !== null" class="flex flex-col items-start gap-4">
     <LoadFailedNotice variant="panel" title="這篇文章暫時載不到" :message="loadError" :retry="load" />
     <BackToArticlesLink class="inline-flex" />
   </div>
@@ -11,7 +11,7 @@
   </div>
 
   <div v-else class="w-full">
-    <LoadFailedNotice v-if="fallbackError" title="這篇文章暫時載不到" :message="fallbackError" :retry="load" class="mb-4" />
+    <LoadFailedNotice v-if="fallbackError !== null" title="這篇文章暫時載不到" :message="fallbackError" :retry="load" class="mb-4" />
 
     <div class="flex items-center justify-between gap-4 mb-7">
       <BackToArticlesLink class="inline-flex" />

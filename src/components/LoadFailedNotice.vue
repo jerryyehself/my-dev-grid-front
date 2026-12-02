@@ -11,13 +11,14 @@
 //   唯一的主要動作「重新載入」用實心主按鈕（BaseButton solid）。
 //
 // message 是失敗原因的白話細節（例如「伺服器錯誤（500）」，由 api/client.ts 的 describeLoadError() 產生，
-// 不帶 API 路徑），降成一行等寬小字；標題與說明是給訪客看的白話。邊距由呼叫端用 class 加。
+// 不帶 API 路徑），降成一行等寬小字；沒有細節可講的錯誤是空字串，這一行就整行不畫（元件仍然顯示，
+// 呼叫端判斷「有沒有失敗」要用 `!== null`，不能用字串真假值）；標題與說明是給訪客看的白話。邊距由呼叫端用 class 加。
 // 沒傳 retry 時「重新載入」重新整理整個頁面。
 import BaseButton from '@/components/BaseButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    /** 失敗原因的白話細節，例如「伺服器錯誤（500）」 */
+    /** 失敗原因的白話細節，例如「伺服器錯誤（500）」；空字串＝沒有細節，不畫那一行 */
     message: string
     /** 白話標題，說明什麼載不到 */
     title?: string
@@ -51,7 +52,7 @@ function reload() {
     <div class="min-w-0 flex-1 basis-[calc(100%-2rem)] sm:basis-0">
       <p class="m-0 text-left text-(length:--type-caption-size) leading-(--type-caption-leading) font-bold text-(--text-error)">{{ title }}</p>
       <p class="m-0 text-left text-(length:--type-caption-size) leading-(--type-caption-leading) text-(--text-ink-body)">{{ NOTICE_TEXT }}</p>
-      <p data-test="load-failed-detail" class="m-0 break-all text-left font-mono text-(length:--type-mono-size) leading-(--type-mono-leading) text-(--text-ink-muted)">{{ message }}</p>
+      <p v-if="message" data-test="load-failed-detail" class="m-0 break-all text-left font-mono text-(length:--type-mono-size) leading-(--type-mono-leading) text-(--text-ink-muted)">{{ message }}</p>
     </div>
     <!-- 提示框裡的「重新載入」用站上既有的 6px 圓角框線鈕（同登入頁的登入鈕），不用實心主按鈕：
          這一塊是附屬提示，頁面主角是下面的示範資料 -->
@@ -77,6 +78,6 @@ function reload() {
     <p class="m-0 mt-3 text-center text-base leading-6 font-bold text-(--text-ink-main)">{{ title }}</p>
     <p class="m-0 mt-1 max-w-[36ch] text-center text-(length:--type-caption-size) leading-(--type-caption-leading) text-(--text-ink-body)">{{ PANEL_TEXT }}</p>
     <BaseButton type="button" variant="solid" class="mt-4" @click="reload">重新載入</BaseButton>
-    <p data-test="load-failed-detail" class="m-0 mt-3 break-all text-center font-mono text-(length:--type-mono-size) leading-(--type-mono-leading) text-(--text-ink-muted)">{{ message }}</p>
+    <p v-if="message" data-test="load-failed-detail" class="m-0 mt-3 break-all text-center font-mono text-(length:--type-mono-size) leading-(--type-mono-leading) text-(--text-ink-muted)">{{ message }}</p>
   </div>
 </template>

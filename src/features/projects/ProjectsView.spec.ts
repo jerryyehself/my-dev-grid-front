@@ -142,6 +142,17 @@ describe('ProjectsView 選取與深層連結', () => {
 
     expect(detailTitle(wrapper)).toBe('alpha')
   })
+
+  it('它應該在內部 Error（不是 HTTP 狀態也不是斷線）時照樣顯示載入失敗面板，只是沒有細節小字、不露原始訊息', async () => {
+    fetchProjects.mockRejectedValueOnce(new Error("Scope 'project' 不存在，無法過濾 Implementation"))
+    const wrapper = await mountAt('/projects')
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('實作清單暫時載不到')
+    expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Scope')
+    expect(wrapper.text()).not.toContain('Implementation')
+    expect(wrapper.findAll('button').some((b) => b.text() === '重新載入')).toBe(true)
+  })
 })
 
 describe('ProjectsView 桌機版', () => {

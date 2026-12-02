@@ -116,7 +116,7 @@ const pathResult = ref<GraphPathDto | null>(null)
     </template>
     <GraphPoc3D v-else @select="selected = $event" @load-error="loadError = $event" />
 
-    <LoadFailedNotice v-if="loadError" title="圖譜暫時載不到" :message="loadError" />
+    <LoadFailedNotice v-if="loadError !== null" title="圖譜暫時載不到" :message="loadError" />
 
     <!-- 捷運路線圖式的路徑清單／找不到路徑的誠實空狀態——GraphPathSearch 起訖點都選
          好才會真的查詢，pathResult 是 null 代表還沒查，這裡不用顯示任何東西。 -->
