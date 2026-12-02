@@ -9,11 +9,13 @@ import { useIsDesktop } from '@/composables/useIsDesktop'
 import HomeGraphMap from './HomeGraphMap.vue'
 import { buildHomeGraphMap } from './homeGraphMap'
 
-// 首頁的知識網路圖：資料由首頁（HomeView）取好傳進來，路線卡跟這張圖用同一份。桌機有座標時畫 HomeGraphMap.vue
-// （見下面）；手機與沒有座標時的畫布是共用元件 KnowledgeGraphCanvas.vue（跟 /graph 頁共用；圖例、顯示設定、縮放控制、「?」說明都在畫布
-// 元件裡，首頁用 home-mode：圖例帶數量與「目前路線」、「?」打開閱讀方式）。
-// C 版（路線當主角）把這裡的標題、統計句、「怎麼看這張圖」都拿掉了：統計併進圖例，讀法收進「?」面板。
-// 三層疊圖排版的沿革見 features/graph/layeredLayout.ts。
+// 首頁的知識網路圖：資料由首頁（HomeView）取好傳進來，路線卡跟這張圖用同一份。畫哪一種：
+// - 桌機（md 以上）而且資料有座標：HomeGraphMap.vue，後端排好的座標畫成 SVG。只有圖例與滑過／聚焦的讀出列，
+//   沒有顯示設定、縮放控制、「?」閱讀方式面板。
+// - 手機，或資料沒有座標（舊後端、後端從來沒排好過版面）：共用元件 KnowledgeGraphCanvas.vue（跟 /graph 頁共用；
+//   圖例、顯示設定、縮放控制、「?」說明都在畫布元件裡，首頁用 home-mode：圖例帶數量與「目前路線」、
+//   「?」打開閱讀方式）。C 版（路線當主角）把這裡的標題、統計句、「怎麼看這張圖」都拿掉了：統計併進圖例，
+//   讀法收進「?」面板——這段只對畫布成立。三層疊圖排版的沿革見 features/graph/layeredLayout.ts。
 const props = defineProps<{
   dto: GraphDto | null
   loading: boolean
