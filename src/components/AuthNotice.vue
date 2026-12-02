@@ -8,11 +8,13 @@
 // 外層的 aria-live 區塊一直都在，裡面的文字換掉時螢幕報讀器才會唸出來（區塊跟文字同時出現
 // 的話，很多報讀器不會唸）。
 import { onUnmounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/useAuthStore'
 
 const SUCCESS_DISMISS_MS = 5000
 
 const auth = useAuthStore()
+const router = useRouter()
 let timer: ReturnType<typeof setTimeout> | undefined
 
 watch(
@@ -27,6 +29,12 @@ watch(
 )
 
 onUnmounted(() => clearTimeout(timer))
+
+// 登出失敗卡片上的「再按一次登出」：跟導覽列的登出鈕做同一件事（AuthStatus.vue），成功才回首頁。
+// 使用者不用自己找回頁首的登出鈕（頁首離這張角落卡最遠）
+async function retryLogout() {
+  if (await auth.logout()) router.push('/')
+}
 </script>
 
 <template>
@@ -40,21 +48,49 @@ onUnmounted(() => clearTimeout(timer))
       <div
         v-if="auth.notice"
         :role="auth.notice.tone === 'error' ? 'alert' : 'status'"
-        class="pointer-events-auto flex items-center gap-3 rounded-[6px] border bg-(--bg-paper-light) pl-4 pr-1 py-1 shadow-lg"
-        :class="auth.notice.tone === 'error' ? 'border-(--text-error)' : 'border-(--border-shelf)'"
+        class="pointer-events-auto flex gap-3 rounded-[6px] border bg-(--bg-paper-light) pl-4 pr-1 py-1 shadow-lg"
+        :class="[
+          auth.notice.tone === 'error' ? 'border-(--text-error)' : 'border-(--border-shelf)',
+          auth.notice.title ? 'items-start' : 'items-center',
+        ]"
       >
+        <!-- 錯誤用圓圈驚嘆號（不只靠顏色），成功用打勾 -->
         <span
+          v-if="auth.notice.tone === 'error'"
           aria-hidden="true"
-          class="text-[15px] leading-none"
-          :class="auth.notice.tone === 'error' ? 'text-(--text-error)' : 'text-(--accent-brass)'"
-          >{{ auth.notice.tone === 'error' ? '!' : '✓' }}</span
+          class="inline-grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] border-current text-xs leading-none font-bold text-(--text-error)"
+          :class="auth.notice.title && 'mt-1.5'"
+          >!</span
         >
-        <span
-          class="flex-1 text-(length:--type-caption-size)"
-          :class="auth.notice.tone === 'error' ? 'text-(--text-error)' : 'text-(--text-ink-main)'"
-        >
-          {{ auth.notice.text }}
-        </span>
+        <span v-else aria-hidden="true" class="text-[15px] leading-none text-(--accent-brass)">✓</span>
+        <div class="min-w-0 flex-1" :class="auth.notice.title && 'py-1'">
+          <p
+            v-if="auth.notice.title"
+            class="m-0 text-left text-(length:--type-caption-size) leading-(--type-caption-leading) font-bold text-(--text-error)"
+          >
+            {{ auth.notice.title }}
+          </p>
+          <p
+            class="m-0 text-left text-(length:--type-caption-size)"
+            :class="
+              auth.notice.title
+                ? 'leading-(--type-caption-leading) text-(--text-ink-body)'
+                : auth.notice.tone === 'error'
+                  ? 'text-(--text-error)'
+                  : 'text-(--text-ink-main)'
+            "
+          >
+            {{ auth.notice.text }}
+          </p>
+          <button
+            v-if="auth.notice.action === 'logout'"
+            type="button"
+            class="inline-flex min-h-11 cursor-pointer items-center text-(length:--type-caption-size) text-(--text-accent) hover:underline focus-visible:outline-2 focus-visible:outline-(--text-accent)"
+            @click="retryLogout"
+          >
+            再按一次登出
+          </button>
+        </div>
         <button
           type="button"
           aria-label="關閉提示"

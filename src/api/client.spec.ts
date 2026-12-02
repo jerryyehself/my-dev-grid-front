@@ -8,6 +8,7 @@ import {
   apiDelete,
   apiGet,
   apiPost,
+  describeLoadError,
 } from './client'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -621,5 +622,39 @@ describe('錯誤回應的 reason', () => {
     expect(error).toBeInstanceOf(ApiHttpError)
     expect((error as ApiHttpError).status).toBe(500)
     expect((error as ApiHttpError).reason).toBeNull()
+  })
+})
+
+describe('describeLoadError（載入失敗提示框的細節小字）', () => {
+  it.each([
+    { status: 500, text: '伺服器錯誤（500）' },
+    { status: 503, text: '伺服器錯誤（503）' },
+    { status: 404, text: '找不到資料（404）' },
+    { status: 408, text: '回應逾時（408）' },
+    { status: 504, text: '回應逾時（504）' },
+    { status: 403, text: '請求失敗（403）' },
+  ])('它應該對 HTTP $status 用白話寫並保留狀態碼，不帶路徑與方法', ({ status, text }) => {
+    expect(describeLoadError(new ApiHttpError(status, '/documentations/9', 'GET'))).toBe(text)
+  })
+
+  it('它應該不論請求路徑是什麼，都不把 API 路徑或請求方法寫進去', () => {
+    const text = describeLoadError(new ApiHttpError(500, '/implementations?type=12', 'PUT'))
+    expect(text).not.toMatch(/\/|GET|PUT|HTTP|implementations/)
+  })
+
+  it('它應該對網路層失敗（TypeError）說連不上網路，不帶原始英文訊息', () => {
+    expect(describeLoadError(new TypeError('Failed to fetch'))).toBe('連不上網路')
+  })
+
+  it('它應該對其他錯誤只寫它自己的 message，不硬說成連不上', () => {
+    expect(describeLoadError(new Error("Scope 'project' 不存在，無法過濾 Implementation"))).toBe(
+      "Scope 'project' 不存在，無法過濾 Implementation",
+    )
+    expect(describeLoadError('boom')).toBe('boom')
+  })
+
+  it('它應該不帶「示範資料」「下面先放」這類句子（那是元件的白話說明，不是技術細節）', () => {
+    expect(describeLoadError(new ApiHttpError(503, '/graph'))).not.toMatch(/示範|下面/)
+    expect(describeLoadError(new TypeError('x'))).not.toMatch(/示範|下面/)
   })
 })

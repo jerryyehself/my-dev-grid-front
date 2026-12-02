@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createRouter, createMemoryHistory } from 'vue-router'
 import BaseButton from './BaseButton.vue'
 
 describe('BaseButton', () => {
@@ -21,6 +22,7 @@ describe('BaseButton', () => {
     { variant: 'tab', representative: 'rounded-t' },
     { variant: 'page', representative: 'rounded-xs' },
     { variant: 'add', representative: 'border-dashed' },
+    { variant: 'solid', representative: 'bg-(--bg-selected)' },
   ] as const)('它應該為 $variant 套用對應的代表 class', ({ variant, representative }) => {
     const wrapper = mount(BaseButton, { props: { variant } })
 
@@ -72,5 +74,31 @@ describe('BaseButton', () => {
 
     expect(wrapper.get('button').attributes('type')).toBe('button')
     expect(wrapper.get('button').element.type).toBe('button')
+  })
+
+  describe('solid（實心主按鈕）', () => {
+    it('它應該是 44px 高、6px 圓角、實心的 --bg-selected 配 --text-on-selected，不帶其他變體的等寬字', () => {
+      const classes = mount(BaseButton, { props: { variant: 'solid' } }).get('button').classes()
+
+      expect(classes).toEqual(
+        expect.arrayContaining(['min-h-11', 'rounded-[6px]', 'bg-(--bg-selected)', 'text-(--text-on-selected)', 'font-sans']),
+      )
+      expect(classes).not.toContain('font-mono')
+      expect(classes).not.toContain('rounded-full')
+    })
+
+    it('它應該讓其他變體照舊用等寬字', () => {
+      expect(mount(BaseButton, { props: { variant: 'primary' } }).get('button').classes()).toContain('font-mono')
+    })
+
+    it('它應該在給 to 時畫成站內連結（a），外觀一樣；沒給時是 button', async () => {
+      const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { template: '<div />' } }] })
+      const link = mount(BaseButton, { props: { variant: 'solid', to: '/' }, slots: { default: '回首頁' }, global: { plugins: [router] } })
+
+      expect(link.element.tagName).toBe('A')
+      expect(link.attributes('href')).toBe('/')
+      expect(link.classes()).toContain('bg-(--bg-selected)')
+      expect(mount(BaseButton, { props: { variant: 'solid' } }).element.tagName).toBe('BUTTON')
+    })
   })
 })

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import BaseButton from '@/components/BaseButton.vue'
+import LoadFailedNotice from '@/components/LoadFailedNotice.vue'
+import { describeLoadError } from '@/api/client'
 import { STICKY_TOP_PX } from '@/layouts/stickyOffset'
 import { fetchProjects, type Project } from '@/api/projects'
 import ProjectsDetail from './ProjectsDetail.vue'
@@ -21,7 +22,7 @@ const load = async () => {
   try {
     projects.value = await fetchProjects()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '載入專案清單失敗'
+    error.value = describeLoadError(e)
   } finally {
     loading.value = false
   }
@@ -33,7 +34,7 @@ const { selectedTags, filterGroups, toggleTag, clearFilter, filteredProjects } =
   useProjectsFilter(projects)
 
 // 兩種方式連到這裡都是帶後端的專案 id：首頁近況板點某個專案帶 ?project=<id>，圖譜節點的
-// 「看這個專案」帶 ?implementation=<id>（見 graphNodeLink.ts）。一進來就選那一筆；
+// 「看這個實作」帶 ?implementation=<id>（見 graphNodeLink.ts）。一進來就選那一筆；
 // 以前一律連到 /projects，點 isbn-scanner 卻看到清單第一筆的 idea-trigger。
 // 以前網址上是 PROJ-YYYY-NN 顯示編號，編號拿掉後那種舊連結對不到專案，退回選第一筆。
 // 已知限制，見 docs/tech-debt.md「舊的 PROJ 編號連結退回選最新專案」。
@@ -92,11 +93,9 @@ watch([selectedId, filteredProjects], async () => {
       {{ LOADING_PROJECTS_TEXT }}
     </div>
 
-    <div v-else-if="error" class="py-16 flex flex-col items-center gap-4 text-center">
-      <p class="text-(length:--type-label-size) text-(--text-error)">載入失敗</p>
-      <p class="text-sm text-(--text-ink-body)">{{ error }}</p>
-      <BaseButton variant="primary" @click="load">重試</BaseButton>
-    </div>
+    <!-- 載入失敗：跟全站同一個元件（以前這裡自己畫一套，還把後端的原始錯誤句直接給訪客看）。
+         實作清單沒有示範資料頂替，所以是整塊面板，不是提示框 -->
+    <LoadFailedNotice v-else-if="error" variant="panel" title="實作清單暫時載不到" :message="error" :retry="load" class="mt-2" />
 
     <!-- 桌機：左欄 320（有框的列表面板）＋間距 64＋右欄詳情（寬度吃剩下的，內容欄 1072 時是 688）。
          頁面標題（kicker＋英文 H1）是全站共用的，不在這裡。mt-2：通用表頭下方原本只留 32px，

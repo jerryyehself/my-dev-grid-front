@@ -14,10 +14,17 @@ import { excerptOf } from '@/components/markdown/excerpt'
 import AuthOnly from '@/components/AuthOnly.vue'
 import ArticleEditLink from '@/components/ArticleEditLink.vue'
 import BaseButton from '@/components/BaseButton.vue'
+import BaseEmptyPanel from '@/components/BaseEmptyPanel.vue'
 import BaseSegmented from '@/components/BaseSegmented.vue'
 import BaseLoadingBlock from '@/components/BaseLoadingBlock.vue'
 import LoadFailedNotice from '@/components/LoadFailedNotice.vue'
-import { ARTICLES_EMPTY_TEXT, ARTICLES_LOAD_FAILED_TEXT, LOADING_TEXT } from '@/copy/common'
+import {
+  ARTICLES_EMPTY_HINT,
+  ARTICLES_EMPTY_LABEL,
+  ARTICLES_EMPTY_LINK_TEXT,
+  ARTICLES_LOAD_FAILED_TEXT,
+  LOADING_TEXT,
+} from '@/copy/common'
 import { hasArticleMindmap } from './mindmap/articleMindmapSource'
 import { matchesFinePointer } from './mindmap/useFinePointer'
 
@@ -214,16 +221,16 @@ const folderArticles = computed(() => {
     </BaseLoadingBlock>
 
     <template v-else>
-    <LoadFailedNotice v-if="fallbackError" :message="fallbackError" class="mb-4" />
+    <LoadFailedNotice v-if="fallbackError" title="文章清單暫時載不到" :message="fallbackError" :retry="load" class="mb-4" />
     <!-- 時間軸／分類夾切換：舊排列先淡出（panel-close）再讓新排列淡入（panel-open），兩種排列不會疊在一起。
          動畫在 main.css 的 view-swap-*；鍵盤觸發時時長歸零、減少動態時壓成 0.01ms，所以不用另外判斷。
          只用在列表頁，文章閱讀頁不加 -->
     <Transition name="view-swap" mode="out-in">
     <!-- 一篇已發布的文章都沒有時，兩種排列都只剩空白；頁面拿掉副標後連一句中文都沒有（D-83），
          補一句空狀態 -->
-    <p v-if="timelineGroups.length === 0" class="py-12 text-center text-(length:--type-caption-size) text-(--text-ink-body)">
-      {{ ARTICLES_EMPTY_TEXT }}
-    </p>
+    <BaseEmptyPanel v-if="timelineGroups.length === 0" :label="ARTICLES_EMPTY_LABEL" :hint="ARTICLES_EMPTY_HINT">
+      <RouterLink to="/projects" class="mt-1 inline-flex min-h-11 items-center text-(length:--type-caption-size) text-(--text-accent) hover:underline">{{ ARTICLES_EMPTY_LINK_TEXT }}</RouterLink>
+    </BaseEmptyPanel>
     <!-- 時間軸：依日期線性掃視 -->
     <div v-else-if="viewMode === 'timeline'" key="timeline" class="relative pl-7">
       <div class="absolute left-[5px] top-1.5 bottom-1.5 w-0.5 bg-(--border-shelf)"></div>

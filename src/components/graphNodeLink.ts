@@ -56,7 +56,7 @@ export function graphNodeLink(node: LinkableGraphNode): GraphNodeLink | null {
   }
 
   if (node.domainType === 'implementation') {
-    return { kind: 'internal', to: { path: '/projects', query: { implementation: String(id) } }, text: '看這個專案 →' }
+    return { kind: 'internal', to: { path: '/projects', query: { implementation: String(id) } }, text: '看這個實作 →' }
   }
 
   return null

@@ -120,7 +120,12 @@ describe('useAuthStore：登入結果提示', () => {
     expect(auth.isAuthenticated).toBe(true)
     expect(auth.token).toBe('t')
     expect(window.localStorage.getItem(SESSION_HINT_KEY)).toBe('1')
-    expect(auth.notice?.tone).toBe('error')
+    expect(auth.notice).toEqual({
+      tone: 'error',
+      title: '登出沒有完成',
+      text: '目前仍是登入狀態。',
+      action: 'logout',
+    })
   })
 
   it('它應該在登出失敗後再按一次且這次成功時才清掉登入狀態', async () => {
