@@ -258,7 +258,7 @@ describe('fetchProjectsOrDemo', () => {
     mockFetch.mockRejectedValue(new TypeError('Failed to fetch'))
     expect(await fetchProjectsOrDemo()).toEqual({
       projects: projectsDemoFixture,
-      loadError: '連不上後端 API（Failed to fetch）',
+      loadError: '連不上網路',
     })
   })
 
@@ -267,6 +267,6 @@ describe('fetchProjectsOrDemo', () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) })
     const result = await fetchProjectsOrDemo()
     expect(result.projects).toEqual(projectsDemoFixture)
-    expect(result.loadError).toMatch(/^GET \/\S+ · HTTP 500$/)
+    expect(result.loadError).toBe('伺服器錯誤（500）')
   })
 })

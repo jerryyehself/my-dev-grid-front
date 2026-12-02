@@ -247,10 +247,10 @@ describe('ArticleDetailView', () => {
     })
 
     it.each([
-      { label: '500', error: new ApiHttpError(500, '/documentations/999'), detail: 'GET /documentations/999 · HTTP 500' },
-      { label: '503', error: new ApiHttpError(503, '/documentations/999'), detail: 'GET /documentations/999 · HTTP 503' },
-      { label: '斷線', error: new TypeError('Failed to fetch'), detail: '連不上後端 API（Failed to fetch）' },
-      { label: '非 404 的 4xx（例如 403）', error: new ApiHttpError(403, '/documentations/999'), detail: 'GET /documentations/999 · HTTP 403' },
+      { label: '500', error: new ApiHttpError(500, '/documentations/999'), detail: '伺服器錯誤（500）' },
+      { label: '503', error: new ApiHttpError(503, '/documentations/999'), detail: '伺服器錯誤（503）' },
+      { label: '斷線', error: new TypeError('Failed to fetch'), detail: '連不上網路' },
+      { label: '非 404 的 4xx（例如 403）', error: new ApiHttpError(403, '/documentations/999'), detail: '請求失敗（403）' },
     ])('它應該在 $label 時顯示載入失敗與重新載入，不說找不到', async ({ error, detail }) => {
       fetchArticleOrDemo.mockRejectedValue(error)
       const wrapper = await mountAt(999)
@@ -276,7 +276,7 @@ describe('ArticleDetailView', () => {
     })
 
     it('它應該在有示範文章頂替時照舊顯示文章，上方加提示框', async () => {
-      fetchArticleOrDemo.mockResolvedValue({ article: LIST[2], loadError: 'GET /documentations/3 · HTTP 500' })
+      fetchArticleOrDemo.mockResolvedValue({ article: LIST[2], loadError: '伺服器錯誤（500）' })
       const wrapper = await mountAt(3)
 
       expect(wrapper.find('h1').text()).toBe('C 中間')

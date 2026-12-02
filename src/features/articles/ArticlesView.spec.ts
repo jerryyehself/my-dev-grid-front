@@ -330,14 +330,14 @@ describe('ArticlesView 的空狀態與載入失敗', () => {
   })
 
   it('它應該在載入失敗退回示範資料時，上方加提示框，示範文章照常列出，按重新載入重打一次', async () => {
-    fetchArticlesOrDemo.mockResolvedValueOnce({ ...defaultList(), loadError: 'GET /documentations · HTTP 500' })
+    fetchArticlesOrDemo.mockResolvedValueOnce({ ...defaultList(), loadError: '伺服器錯誤（500）' })
     fetchArticlesOrDemo.mockResolvedValue(defaultList())
     const wrapper = await mountView()
 
     const alert = wrapper.get('[role="alert"]')
     expect(alert.text()).toContain('文章清單暫時載不到')
     expect(alert.text()).toContain('以下是示範資料，不是最新內容。')
-    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('GET /documentations · HTTP 500')
+    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('伺服器錯誤（500）')
     expect(wrapper.text()).toContain('建置工具問答')
 
     await alert.get('button').trigger('click')

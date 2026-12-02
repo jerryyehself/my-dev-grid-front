@@ -10,13 +10,13 @@ describe('LoadFailedNotice', () => {
   describe('notice（有示範資料頂替）', () => {
     it('它應該顯示標題、示範資料說明、技術細節小字與重新載入，且是 alert', () => {
       const wrapper = mount(LoadFailedNotice, {
-        props: { title: '文章清單暫時載不到', message: 'GET /scopes · HTTP 500' },
+        props: { title: '文章清單暫時載不到', message: '伺服器錯誤（500）' },
       })
 
       expect(wrapper.attributes('role')).toBe('alert')
       expect(wrapper.text()).toContain('文章清單暫時載不到')
       expect(wrapper.text()).toContain('以下是示範資料，不是最新內容。')
-      expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('GET /scopes · HTTP 500')
+      expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('伺服器錯誤（500）')
       expect(wrapper.get('button').text()).toBe('重新載入')
     })
 
@@ -56,7 +56,7 @@ describe('LoadFailedNotice', () => {
   describe('panel（沒有示範資料可頂替）', () => {
     it('它應該說資料取不到，不提示範資料，主要動作是實心主按鈕', () => {
       const wrapper = mount(LoadFailedNotice, {
-        props: { variant: 'panel', title: '實作清單暫時載不到', message: 'GET /implementations · HTTP 503' },
+        props: { variant: 'panel', title: '實作清單暫時載不到', message: '伺服器錯誤（503）' },
       })
 
       expect(wrapper.attributes('role')).toBe('alert')
@@ -66,7 +66,7 @@ describe('LoadFailedNotice', () => {
       const button = wrapper.get('button')
       expect(button.text()).toBe('重新載入')
       expect(button.classes()).toContain('bg-(--bg-selected)')
-      expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('GET /implementations · HTTP 503')
+      expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('伺服器錯誤（503）')
     })
 
     it('它應該在按重新載入時呼叫 retry', async () => {

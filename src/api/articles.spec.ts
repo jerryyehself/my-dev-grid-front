@@ -45,14 +45,14 @@ describe('fetchArticlesOrDemo', () => {
       throw new TypeError('Failed to fetch')
     })
     const result = await fetchArticlesOrDemo()
-    expect(result.loadError).toBe('連不上後端 API（Failed to fetch）')
+    expect(result.loadError).toBe('連不上網路')
     expect(result.articles).toEqual(articlesDemoFixture)
   })
 
   it('它應該在 HTTP 500 時退回填充內容並回報 loadError', async () => {
     mockDocumentations(async () => jsonResponse({ message: 'Server Error' }, 500))
     const result = await fetchArticlesOrDemo()
-    expect(result.loadError).toBe('GET /documentations · HTTP 500')
+    expect(result.loadError).toBe('伺服器錯誤（500）')
     expect(result.articles).toEqual(articlesDemoFixture)
   })
 })
@@ -95,14 +95,14 @@ describe('fetchArticleOrDemo', () => {
   it('它應該在網路錯誤時退回同 id 的填充文章並回報 loadError', async () => {
     mockFetch.mockRejectedValue(new TypeError('Failed to fetch'))
     const result = await fetchArticleOrDemo(demoId)
-    expect(result.loadError).toContain('Failed to fetch')
+    expect(result.loadError).toBe('連不上網路')
     expect(result.article.id).toBe(demoId)
   })
 
   it('它應該在 HTTP 500 時退回同 id 的填充文章並回報 loadError', async () => {
     mockArticle(async () => jsonResponse({}, 500))
     const result = await fetchArticleOrDemo(demoId)
-    expect(result.loadError).toContain('GET /documentations/' + demoId + ' · HTTP 500')
+    expect(result.loadError).toBe('伺服器錯誤（500）')
     expect(result.article.id).toBe(demoId)
   })
 

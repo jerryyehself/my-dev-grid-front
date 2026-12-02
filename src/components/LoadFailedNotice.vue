@@ -10,14 +10,14 @@
 //   外形跟 BaseLoadingBlock 一樣（rounded-xl、框線），載入中與失敗長得一樣大，版面不跳；
 //   唯一的主要動作「重新載入」用實心主按鈕（BaseButton solid）。
 //
-// message 是技術細節（哪個請求、什麼狀態碼，由 api/client.ts 的 describeLoadError() 產生），
-// 降成一行等寬小字給站主對照；標題與說明是給訪客看的白話。邊距由呼叫端用 class 加。
+// message 是失敗原因的白話細節（例如「伺服器錯誤（500）」，由 api/client.ts 的 describeLoadError() 產生，
+// 不帶 API 路徑），降成一行等寬小字；標題與說明是給訪客看的白話。邊距由呼叫端用 class 加。
 // 沒傳 retry 時「重新載入」重新整理整個頁面。
 import BaseButton from '@/components/BaseButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    /** 技術細節，例如 `GET /scopes · HTTP 500` */
+    /** 失敗原因的白話細節，例如「伺服器錯誤（500）」 */
     message: string
     /** 白話標題，說明什麼載不到 */
     title?: string

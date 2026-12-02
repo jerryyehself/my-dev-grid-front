@@ -126,17 +126,23 @@ async function readErrorBody(res: Response): Promise<ApiErrorBody | null> {
 }
 
 /**
- * 載入失敗提示框（LoadFailedNotice）裡那行等寬小字的內容，給站主對照用，所以直接講實際出了什麼事：
- * HTTP 錯誤寫出請求方法、路徑跟狀態碼；網路層 fetch 失敗（TypeError）寫「連不上後端 API」加原始 message；
+ * 載入失敗提示框（LoadFailedNotice）裡那行小字的內容，用白話講出了什麼事，不帶 API 路徑與請求方法
+ * （2026-12-02 起；以前寫成 `GET /scopes · HTTP 500`）。有 HTTP 狀態碼的保留數字：
+ * 404 是「找不到資料」、5xx 是「伺服器錯誤」、408／504 是「回應逾時」、其他 4xx 是「請求失敗」；
+ * 網路層 fetch 失敗（TypeError）是「連不上網路」；
  * 其他錯誤（例如後端回的資料不合預期）只寫它自己的 message，不硬說成連不上。
- * 白話標題與「以下是示範資料」由元件負責，這裡只放技術細節（2026-12-02 起；以前整句寫在這裡）。
+ * 白話標題與「以下是示範資料」由元件負責。
  */
 export function describeLoadError(e: unknown): string {
   if (e instanceof ApiHttpError) {
-    return `${e.method} ${e.path} · HTTP ${e.status}`
+    const { status } = e
+    if (status === 408 || status === 504) return `回應逾時（${status}）`
+    if (status === 404) return `找不到資料（${status}）`
+    if (status >= 500) return `伺服器錯誤（${status}）`
+    return `請求失敗（${status}）`
   }
-  const message = e instanceof Error ? e.message : String(e)
-  return e instanceof TypeError ? `連不上後端 API（${message}）` : message
+  if (e instanceof TypeError) return '連不上網路'
+  return e instanceof Error ? e.message : String(e)
 }
 
 /**
