@@ -25,15 +25,14 @@ function oauthRedirectUrl(provider: 'google' | 'line'): string {
 }
 
 // 後端 OAuth 失敗時帶回來的錯誤代碼（router 守衛把 `/?auth_error=…` 轉來這裡）。
-// 2026-12-02（站主更正）：站上只有兩種登入相關的狀態，沒有「登入了但沒權限」：
+// 站上只有兩種登入相關的狀態，沒有「登入了但沒權限」：
 // 1. 沒登入就開後台網址 → 被導來這裡（網址帶 redirect）：加一句說明為什麼來這裡。
 // 2. 帳號沒綁定管理員（後端關閉註冊，沒綁定的 Google／LINE 帳號不會登入，直接導回 not_authorized）：
-//    重新登入同一個帳號沒有用，所以只說一句「這個帳號沒有開放登入」加回首頁，不放登入鈕、不另做頁面。
+//    重新登入同一個帳號沒有用，所以只說一句「這個帳號沒有開放登入。」加回首頁，不放登入鈕、不另做頁面。
 const NOT_AUTHORIZED_CODE = 'not_authorized'
-const NOT_AUTHORIZED_TEXT = '這個帳號沒有開放登入'
-// 被導來的說明。站主答覆的原句是「這個頁面需要登入，登入後會回到原本的頁面」，但目前登入成功一律
-// 去 /admin（AuthCallbackView），redirect 參數沒有真的帶回去（safeRedirect 還沒接上），
-// 後半句現在不成立，所以先只說前半句。接上登入後導回原頁時，再補上「登入後會回到原本的頁面」。
+const NOT_AUTHORIZED_TEXT = '這個帳號沒有開放登入。'
+// 被導來的說明。登入成功一律去 /admin（AuthCallbackView 固定 replace 到 /admin），
+// redirect 參數不會跟著 OAuth 流程帶回來，所以這句不承諾「登入後會回到原本的頁面」，只說為什麼會在這裡。
 const LOGIN_REQUIRED_TEXT = '這個頁面需要登入。'
 const authErrorCode = typeof route.query.auth_error === 'string' ? route.query.auth_error : ''
 const notAuthorized = authErrorCode === NOT_AUTHORIZED_CODE

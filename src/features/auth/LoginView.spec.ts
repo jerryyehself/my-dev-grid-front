@@ -39,10 +39,10 @@ describe('LoginView：只用 Google／LINE 登入', () => {
   })
 
   describe('帳號沒有開放登入（?auth_error=not_authorized）', () => {
-    it('它應該只說一句「這個帳號沒有開放登入」', async () => {
+    it('它應該只說一句「這個帳號沒有開放登入。」', async () => {
       const wrapper = await mountLogin('?auth_error=not_authorized')
 
-      expect(wrapper.find('[role="alert"]').text()).toBe('這個帳號沒有開放登入')
+      expect(wrapper.find('[role="alert"]').text()).toBe('這個帳號沒有開放登入。')
       // 舊文案「登入失敗」會讓人以為重試有用
       expect(wrapper.text()).not.toContain('登入失敗')
       expect(wrapper.text()).not.toContain('綁定')
