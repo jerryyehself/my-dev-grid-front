@@ -36,9 +36,18 @@ const NOT_AUTHORIZED_TEXT = '這個帳號沒有開放登入。'
 const LOGIN_REQUIRED_TEXT = '這個頁面需要登入。'
 const authErrorCode = typeof route.query.auth_error === 'string' ? route.query.auth_error : ''
 const notAuthorized = authErrorCode === NOT_AUTHORIZED_CODE
-// 其他錯誤代碼（例如 state_expired）：登入可以再試一次，照舊顯示錯誤框，登入鈕留著
-const authError =
-  authErrorCode && !notAuthorized ? `登入失敗（錯誤代碼：${authErrorCode}），請再試一次。` : ''
+// 其他錯誤：登入可以再試一次，照舊顯示錯誤框，登入鈕留著。網址上的 auth_error 是任何人都能改的字串，
+// 所以只認後端實際會送的代碼（TokenSocialAuthController：state_expired、not_authorized），
+// 認得的才顯示各自的說明；其他任何值一律顯示同一句，代碼不回顯到畫面上。
+const AUTH_ERROR_TEXTS: Record<string, string> = {
+  state_expired: '登入逾時，請再試一次。',
+}
+const AUTH_ERROR_GENERIC_TEXT = '登入失敗，請再試一次。'
+const authError = !authErrorCode || notAuthorized
+  ? ''
+  : Object.hasOwn(AUTH_ERROR_TEXTS, authErrorCode)
+    ? AUTH_ERROR_TEXTS[authErrorCode]
+    : AUTH_ERROR_GENERIC_TEXT
 // redirect 要是站內路徑才算「被導來」：同 safeRedirect 的規則，不認得的值不顯示說明
 const redirected = !authErrorCode && safeRedirect(route.query.redirect, '') !== ''
 </script>
