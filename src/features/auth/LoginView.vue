@@ -40,7 +40,7 @@ const notAuthorized = authErrorCode === NOT_AUTHORIZED_CODE
 // 所以只認後端實際會送的代碼（TokenSocialAuthController：state_expired、not_authorized），
 // 認得的才顯示各自的說明；其他任何值一律顯示同一句，代碼不回顯到畫面上。
 const AUTH_ERROR_TEXTS: Record<string, string> = {
-  state_expired: '登入逾時，請再試一次。',
+  state_expired: '登入沒有完成，請再試一次。',
 }
 const AUTH_ERROR_GENERIC_TEXT = '登入失敗，請再試一次。'
 const authError = !authErrorCode || notAuthorized

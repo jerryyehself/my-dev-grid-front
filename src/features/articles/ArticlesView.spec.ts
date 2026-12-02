@@ -85,6 +85,36 @@ describe('ArticlesView 的摘要', () => {
   })
 })
 
+describe('ArticlesView 的載入失敗提示（示範資料頂替時）', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('它應該在 loadError 是 null 時不顯示提示框', async () => {
+    const wrapper = await mountView()
+
+    expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('文章清單暫時載不到')
+  })
+
+  it('它應該在 loadError 有白話原因時顯示標題與細節小字', async () => {
+    fetchArticlesOrDemo.mockResolvedValue({ ...defaultList(), loadError: '伺服器錯誤（500）' })
+    const wrapper = await mountView()
+
+    expect(wrapper.text()).toContain('文章清單暫時載不到')
+    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('伺服器錯誤（500）')
+  })
+
+  // 空字串＝有失敗但沒有白話細節可講，不等於沒有失敗：提示框要在，只是少一行細節
+  it('它應該在 loadError 是空字串時仍顯示提示框，只是沒有細節小字', async () => {
+    fetchArticlesOrDemo.mockResolvedValue({ ...defaultList(), loadError: '' })
+    const wrapper = await mountView()
+
+    expect(wrapper.text()).toContain('文章清單暫時載不到')
+    expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+  })
+})
+
 describe('ArticlesView 的編輯連結', () => {
   beforeEach(() => {
     setActivePinia(createPinia())

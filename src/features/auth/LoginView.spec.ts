@@ -107,7 +107,7 @@ describe('LoginView：只用 Google／LINE 登入', () => {
   it('它應該在認得的錯誤代碼 state_expired 時顯示它自己的說明，登入鈕留著', async () => {
     const wrapper = await mountLogin('?auth_error=state_expired')
 
-    expect(wrapper.find('[role="alert"]').text()).toBe('登入逾時，請再試一次。')
+    expect(wrapper.find('[role="alert"]').text()).toBe('登入沒有完成，請再試一次。')
     expect(wrapper.findAll('a').map((a) => a.text())).toEqual(['用 Google 登入', '用 LINE 登入'])
   })
 
