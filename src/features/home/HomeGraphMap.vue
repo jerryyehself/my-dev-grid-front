@@ -6,6 +6,18 @@ import { graphNodeLink, type GraphNodeLink } from '@/components/graphNodeLink'
 import { useTheme } from '@/composables/useTheme'
 import GraphLegend from '@/features/graph/GraphLegend.vue'
 import { nodeKindLabel } from '@/features/graph/graphTypes'
+import {
+  ABOUT_MARKER_RADIUS,
+  LINK_DIM_ALPHA,
+  LINK_FOCUS_WIDTH,
+  LINK_WIDTH,
+  NODE_DIM_ALPHA,
+  NODE_FOCUS_OUTLINE_WIDTH,
+  NODE_OUTLINE_DARK,
+  NODE_OUTLINE_LIGHT,
+  NODE_OUTLINE_WIDTH,
+  NODE_PATH_OUTLINE_WIDTH,
+} from '@/features/graph/linkStyle'
 import { measureLabelWidth } from '@/features/articles/mindmap/measureLabel'
 import {
   HIT_RADIUS_PT,
@@ -15,6 +27,7 @@ import {
   placeMapLabels,
   routeHighlight,
   type HomeGraphMap,
+  type MapEdge,
   type MapNode,
 } from './homeGraphMap'
 
@@ -23,6 +36,8 @@ import {
 // 互動：滑鼠移到節點上或鍵盤聚焦時，沒關聯的淡化、碰到的線變強調色，畫布下方的讀出列寫出這個節點；
 // 有頁面的節點（文章、官方文件、實作）本身就是連結，技術沒有頁面，點一下固定選取、再點一下取消。
 // 沒有聚焦時，路線卡目前那一條在圖上亮起。
+// 「新收錄」（近 NEW_DAYS 天加入的節點與關係）用第二強調色 --accent-secondary：節點外多一圈、關係的線換色。
+// 聚焦、滑過、路線一律用 --text-accent，兩種意思不共用同一個顏色。
 // 手機（md 以下）與沒有座標的資料不走這裡，見 KnowledgeGraphPanel.vue。
 const props = defineProps<{
   map: HomeGraphMap
@@ -64,7 +79,8 @@ const counts = computed(() => {
     edges: props.map.relationCount,
   }
 })
-const newCount = computed(() => props.map.nodes.filter((n) => n.isNew).length)
+const newNodeCount = computed(() => props.map.nodes.filter((n) => n.isNew).length)
+const hasNew = computed(() => newNodeCount.value > 0 || props.map.newRelationCount > 0)
 const hasAbout = computed(() => props.map.edges.some((e) => e.about))
 
 type NodeView = MapNode & { link: GraphNodeLink | null; href: string | null; kind: string; aria: string }
@@ -74,8 +90,10 @@ const nodeViews = computed<NodeView[]>(() =>
     const kind = nodeKindLabel({ domainType: n.type, subtype: n.subtype })
     const href = !link ? null : link.kind === 'internal' ? router.resolve(link.to).href : link.href
     const aria =
-      `${kind}：${n.label}，共 ${n.degree} 條直接關係` +
+      `${kind}：${n.label}` +
       (n.isNew ? `，近 ${NEW_DAYS} 天新收錄` : '') +
+      `，共 ${n.degree} 條直接關係` +
+      (n.newDegree ? `，其中 ${n.newDegree} 條近 ${NEW_DAYS} 天新收錄` : '') +
       (link ? `，${link.text.replace(/ [→↗]$/, '')}` : '')
     return { ...n, link, href, kind, aria }
   }),
@@ -87,9 +105,11 @@ const focusId = ref<string | null>(null)
 const pinnedId = ref<string | null>(null)
 const activeId = computed(() => focusId.value ?? pinnedId.value)
 const activeNeighbors = computed(() => (activeId.value ? (props.map.neighbors.get(activeId.value) ?? null) : null))
-// 沒有聚焦時才亮路線：滑過節點時要看的是那個節點的關係，路線先讓開。
-// 路線亮起只把路線上的線與節點外框換成強調色，不淡化其他節點：首頁幾乎一直有路線，
-// 淡化的話整張圖平常就只剩路線看得清楚，看不到整體的形狀
+// 路線跟聚焦的取捨（跟 KnowledgeGraphCanvas 刻意不同）：
+// - 聚焦優先：滑過或鍵盤聚焦節點時路線先讓開，要看的是那個節點的關係。畫布是路線優先、
+//   路線亮著時 hover 沒有作用；首頁幾乎一直有路線，照畫布的做法 hover 等於永遠沒用。
+// - 路線不淡化其他節點：只把路線上的線與節點外框換成強調色。畫布路線一亮其他都淡到 0.22，
+//   首頁照做的話整張圖平常就只剩路線看得清楚，看不到整體的形狀。
 const routeLit = computed(() => routeHighlight(props.route, props.map))
 const showRoute = computed(() => !activeId.value && !!routeLit.value)
 
@@ -105,6 +125,11 @@ function edgeHot(e: { key: string; source: string; target: string }): boolean {
   if (showRoute.value) return !!routeLit.value?.edges.has(e.key)
   return false
 }
+// 畫的順序（後畫的在上面）：一般的線 → 新收錄的線 → 亮起的線，交叉時要看的那條不會被蓋住
+const edgeLayers = computed<{ edge: MapEdge; hot: boolean }[]>(() => {
+  const rank = (x: { edge: MapEdge; hot: boolean }) => (x.hot ? 2 : x.edge.isNew ? 1 : 0)
+  return props.map.edges.map((edge) => ({ edge, hot: edgeHot(edge) })).sort((a, b) => rank(a) - rank(b))
+})
 
 const labels = computed(() =>
   placeMapLabels({
@@ -144,8 +169,17 @@ function onLinkClick(ev: MouseEvent, n: NodeView) {
   void router.push(n.link.to)
 }
 
-// 節點外框的白色描邊，跟 KnowledgeGraphCanvas 畫在 canvas 上的同一組值
-const outline = computed(() => (theme.value === 'dark' ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.38)'))
+// 線寬、淡化、節點外框跟 KnowledgeGraphCanvas 用同一組數字（linkStyle.ts），用 CSS 變數交給下面的樣式
+const styleVars = computed(() => ({
+  '--graph-node-outline': theme.value === 'dark' ? NODE_OUTLINE_DARK : NODE_OUTLINE_LIGHT,
+  '--graph-node-outline-width': `${NODE_OUTLINE_WIDTH}px`,
+  '--graph-node-focus-width': `${NODE_FOCUS_OUTLINE_WIDTH}px`,
+  '--graph-node-path-width': `${NODE_PATH_OUTLINE_WIDTH}px`,
+  '--graph-node-dim': String(NODE_DIM_ALPHA),
+  '--graph-link-width': `${LINK_WIDTH}px`,
+  '--graph-link-focus-width': `${LINK_FOCUS_WIDTH}px`,
+  '--graph-link-dim': String(LINK_DIM_ALPHA),
+}))
 </script>
 
 <template>
@@ -157,17 +191,21 @@ const outline = computed(() => (theme.value === 'dark' ? 'rgba(255, 255, 255, 0.
       :route-lit="!!routeLit"
       :has-about="hasAbout"
     >
-      <span v-if="newCount" class="flex items-center gap-1.5"
-        ><span class="flex items-center justify-center w-3.5 h-3.5 rounded-full border-[1.5px] border-(--text-accent)"
+      <!-- 近 30 天新收錄：外圈＝新節點、色線＝新關係，兩個數字都列（是 0 就寫 0） -->
+      <span v-if="hasNew" class="flex items-center gap-1.5"
+        ><span class="flex items-center justify-center w-3.5 h-3.5 rounded-full border-[1.5px] border-(--accent-secondary)"
           ><span class="w-2 h-2 rounded-full bg-(--node-tech)"></span></span
-        >近 {{ NEW_DAYS }} 天新收錄<b class="font-semibold text-(--text-ink-main) tabular-nums">{{ newCount }}</b></span
+        ><span class="w-4 h-0 border-t-[1.5px] border-(--accent-secondary)"></span>近 {{ NEW_DAYS }} 天新收錄　節點<b
+          class="font-semibold text-(--text-ink-main) tabular-nums"
+          >{{ newNodeCount }}</b
+        >、關係<b class="font-semibold text-(--text-ink-main) tabular-nums">{{ map.newRelationCount }}</b></span
       >
     </GraphLegend>
 
     <div
       ref="stage"
       class="home-graph-stage relative isolate flex justify-center w-full rounded-xl border border-(--border-shelf) shadow-[0_12px_32px_color-mix(in_srgb,var(--bg-nav-footer)_14%,transparent)] overflow-hidden"
-      :style="{ height: scale > 0 ? `${map.height * scale + 2}px` : undefined, '--node-outline': outline }"
+      :style="{ height: scale > 0 ? `${map.height * scale + 2}px` : undefined, ...styleVars }"
       role="region"
       :aria-label="label"
       @click="onStageClick"
@@ -184,10 +222,11 @@ const outline = computed(() => (theme.value === 'dark' ? 'rgba(255, 255, 255, 0.
         :aria-label="`${label}：節點與直接關係`"
       >
         <g>
-          <template v-for="e in map.edges" :key="e.key">
+          <template v-for="{ edge: e, hot } in edgeLayers" :key="e.key">
             <line
               class="edge"
-              :class="{ 'is-hot': edgeHot(e) }"
+              :class="{ 'is-hot': hot, 'is-new': e.isNew }"
+              :data-edge-key="e.key"
               :x1="viewById.get(e.source)!.x"
               :y1="viewById.get(e.source)!.y"
               :x2="viewById.get(e.target)!.x"
@@ -196,10 +235,10 @@ const outline = computed(() => (theme.value === 'dark' ? 'rgba(255, 255, 255, 0.
             <circle
               v-if="e.about"
               class="about-mark"
-              :class="{ 'is-hot': edgeHot(e) }"
+              :class="{ 'is-hot': hot, 'is-new': e.isNew }"
               :cx="(viewById.get(e.source)!.x + viewById.get(e.target)!.x) / 2"
               :cy="(viewById.get(e.source)!.y + viewById.get(e.target)!.y) / 2"
-              :r="3 * unit"
+              :r="ABOUT_MARKER_RADIUS * unit"
             />
           </template>
         </g>
@@ -264,13 +303,14 @@ const outline = computed(() => (theme.value === 'dark' ? 'rgba(255, 255, 255, 0.
       <template v-if="readout">
         <span class="block"
           ><span class="mr-3 text-sm font-semibold text-(--text-ink-main)">{{ readout.kind }} · {{ readout.label }}</span
-          ><span v-if="readout.isNew" class="text-(--text-accent)">近 {{ NEW_DAYS }} 天新收錄</span></span
+          ><span v-if="readout.isNew" class="text-(--accent-secondary)">近 {{ NEW_DAYS }} 天新收錄</span></span
         >
         <span class="block"
           >共 <span class="font-semibold text-(--text-ink-main) tabular-nums">{{ readout.degree }}</span> 條直接關係<template
-            v-if="readout.link"
-            >　{{ readout.link.text }}</template
-          ></span
+            v-if="readout.newDegree"
+            >，其中 <span class="font-semibold text-(--text-ink-main) tabular-nums">{{ readout.newDegree }}</span> 條近
+            {{ NEW_DAYS }} 天新收錄</template
+          ><template v-if="readout.link">　{{ readout.link.text }}</template></span
         >
       </template>
     </p>
@@ -278,7 +318,9 @@ const outline = computed(() => (theme.value === 'dark' ? 'rgba(255, 255, 255, 0.
 </template>
 
 <style scoped>
-/* 色值全部是 variables.css 的 token；線寬、描邊是螢幕 px（non-scaling-stroke），不跟著整張圖縮放 */
+/* 色值全部是 variables.css 的 token；線寬、淡化、節點外框的數字來自 linkStyle.ts（見 styleVars）。
+   線寬、描邊是螢幕 px（non-scaling-stroke），不跟著整張圖縮放。
+   顏色分工：--text-accent＝聚焦、滑過、路線；--accent-secondary＝近 30 天新收錄（節點外圈、關係的線）。 */
 .home-graph-stage {
   background-color: var(--canvas-bg);
   background-image: radial-gradient(var(--canvas-dot) 1.3px, transparent 1.3px);
@@ -286,19 +328,23 @@ const outline = computed(() => (theme.value === 'dark' ? 'rgba(255, 255, 255, 0.
 }
 .edge {
   stroke: var(--edge-real);
-  stroke-width: 1.5px;
+  stroke-width: var(--graph-link-width);
   fill: none;
   vector-effect: non-scaling-stroke;
 }
 .about-mark {
   fill: var(--canvas-bg);
   stroke: var(--edge-real);
-  stroke-width: 1.5px;
+  stroke-width: var(--graph-link-width);
   vector-effect: non-scaling-stroke;
 }
+.edge.is-new,
+.about-mark.is-new {
+  stroke: var(--accent-secondary);
+}
 .disc {
-  stroke: var(--node-outline);
-  stroke-width: 1px;
+  stroke: var(--graph-node-outline);
+  stroke-width: var(--graph-node-outline-width);
   vector-effect: non-scaling-stroke;
 }
 .disc-documentation {
@@ -312,7 +358,7 @@ const outline = computed(() => (theme.value === 'dark' ? 'rgba(255, 255, 255, 0.
 }
 .new-ring {
   fill: none;
-  stroke: var(--text-accent);
+  stroke: var(--accent-secondary);
   stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
 }
@@ -346,30 +392,29 @@ const outline = computed(() => (theme.value === 'dark' ? 'rgba(255, 255, 255, 0.
   user-select: none;
 }
 
-/* 聚焦：沒關聯的節點淡成 0.22、線淡成 0.18，碰到的線變強調色 2.2px（同 linkStyle.ts 的表）；
-   路線亮起：路線上的線同樣變強調色 2.2px，其他不淡化 */
+/* 聚焦：沒關聯的節點與線淡化，碰到的線變強調色（新收錄的線也一樣，聚焦優先）；
+   路線亮起：路線上的線同樣變強調色，其他不淡化（理由見 script 裡 routeLit 上面的註解） */
 .graph.has-focus .node:not(.is-focus):not(.is-nb) {
-  opacity: 0.22;
+  opacity: var(--graph-node-dim);
 }
 .graph.has-focus .edge:not(.is-hot),
 .graph.has-focus .about-mark:not(.is-hot) {
-  opacity: 0.18;
+  opacity: var(--graph-link-dim);
 }
 .graph.has-focus .edge.is-hot,
 .graph.has-focus .about-mark.is-hot,
 .graph.has-route .edge.is-hot,
 .graph.has-route .about-mark.is-hot {
   stroke: var(--text-accent);
-  stroke-width: 2.2px;
+  stroke-width: var(--graph-link-focus-width);
 }
 .graph.has-focus .node.is-focus .disc {
   stroke: var(--text-accent);
-  stroke-width: 2px;
+  stroke-width: var(--graph-node-focus-width);
 }
-/* 路線上的節點：同 KnowledgeGraphCanvas 路線亮起時的 2.5px 強調色外框 */
 .graph.has-route .node.is-route .disc {
   stroke: var(--text-accent);
-  stroke-width: 2.5px;
+  stroke-width: var(--graph-node-path-width);
 }
 .graph.has-focus .label:not(.is-nb):not(.is-act) {
   opacity: 0.35;

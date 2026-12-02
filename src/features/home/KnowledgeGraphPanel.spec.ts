@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { GraphDto, GraphNodeDto, GraphPathDto } from '@/api/graph'
 import KnowledgeGraphPanel from './KnowledgeGraphPanel.vue'
+import { FRAME_PAD_PT } from './homeGraphMap'
 
 // 力導向畫布換成替身：只看首頁畫的是哪一個，不去跑力模擬
 vi.mock('@/features/graph/KnowledgeGraphCanvas.vue', () => ({
@@ -25,13 +26,15 @@ const node = (id: string, x: number | null, y: number | null, extra: Partial<Gra
 // 舊後端的節點：沒有 x、y 欄位（不是 null，是整個沒有）
 const withoutCoords = (n: GraphNodeDto): GraphNodeDto =>
   Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'x' && k !== 'y')) as unknown as GraphNodeDto
-const edge = (source: string, target: string, predicate = 'usedBy') => ({
+const edge = (source: string, target: string, predicate = 'usedBy', addedAt: string | null = null) => ({
   source,
   target,
   predicate,
   label: null,
   relation_id: null,
+  added_at: addedAt,
 })
+const P = FRAME_PAD_PT
 const withLayout = (): GraphDto => ({
   nodes: [
     node('technique-1', 50, 50),
@@ -42,7 +45,7 @@ const withLayout = (): GraphDto => ({
     node('documentation-5', null, null, { active: false, label: '未公開' }),
   ],
   edges: [
-    edge('implementation-2', 'technique-1', 'subjectOfProject'),
+    edge('implementation-2', 'technique-1', 'subjectOfProject', '2026-11-20 00:00:00'),
     edge('documentation-3', 'technique-1', 'about'),
     edge('documentation-5', 'technique-1', 'specs'),
   ],
@@ -130,17 +133,21 @@ describe('KnowledgeGraphPanel 桌機與手機的分流', () => {
 })
 
 describe('HomeGraphMap（首頁桌機版網路圖）', () => {
-  it('它應該把後端座標原樣放進 viewBox，依畫布寬度等比縮放、最高 600px', async () => {
+  it('它應該把後端外框（四邊加留白）當 viewBox、座標只平移不改，依畫布寬度等比縮放、最高 600px', async () => {
     stubViewport(true)
     const { wrapper } = await mountPanel(withLayout())
     const svg = wrapper.find('svg')
+    const w = 200 + 2 * P
+    const h = 150 + 2 * P
 
-    expect(svg.attributes('viewBox')).toBe('0 0 200 150')
-    // 1000 / 200 = 5 倍會讓高度變 750，超過 600，改用 600 / 150 = 4 倍
-    expect(svg.attributes('width')).toBe('800')
-    expect(svg.attributes('height')).toBe('600')
+    expect(svg.attributes('viewBox')).toBe(`0 0 ${w} ${h}`)
+    // 寬度吃滿（1000 / w）會讓高度超過 600，改由高度決定：600 / h
+    const s = 600 / h
+    expect(1000 / w).toBeGreaterThan(s)
+    expect(Number(svg.attributes('width'))).toBeCloseTo(w * s)
+    expect(Number(svg.attributes('height'))).toBeCloseTo(600)
     const tech = wrapper.find('[data-node-id="technique-1"] .disc')
-    expect([tech.attributes('cx'), tech.attributes('cy')]).toEqual(['50', '50'])
+    expect([Number(tech.attributes('cx')) - P, Number(tech.attributes('cy')) - P]).toEqual([50, 50])
   })
 
   it('它應該只畫有座標的節點與兩端都在圖上的邊，「關於」的線中間有圈', async () => {
@@ -162,8 +169,36 @@ describe('HomeGraphMap（首頁桌機版網路圖）', () => {
     expect(legend).toContain('實作1')
     expect(legend).toContain('直接關係2')
     expect(legend).toContain('關於')
-    expect(legend).toContain('近30天新收錄1')
+    expect(legend).toContain('近30天新收錄節點1、關係1')
     expect(wrapper.findAll('.new-ring')).toHaveLength(1)
+  })
+
+  it('它應該把新收錄的關係畫成另一種顏色的線，跟亮起（強調色）分開', async () => {
+    stubViewport(true)
+    const { wrapper } = await mountPanel(withLayout())
+    const newEdge = wrapper.find('line.edge.is-new')
+
+    expect(wrapper.findAll('line.edge.is-new')).toHaveLength(1)
+    expect(newEdge.attributes('data-edge-key')).toBe('implementation-2|technique-1')
+    // 新收錄的線畫在一般的線上面（DOM 順序在後）
+    const keys = wrapper.findAll('line.edge').map((l) => l.attributes('data-edge-key'))
+    expect(keys.at(-1)).toBe('implementation-2|technique-1')
+    // 它是「關於」的線，中點的圈也一起換色
+    expect(wrapper.find('.about-mark').classes()).toContain('is-new')
+  })
+
+  it('它應該在節點的說明與讀出列寫出連著幾條新收錄的關係', async () => {
+    stubViewport(true)
+    const { wrapper } = await mountPanel(withLayout())
+    const project = wrapper.find('a[data-node-id="implementation-2"]')
+
+    expect(project.attributes('aria-label')).toBe(
+      '實作：名稱 implementation-2，共 1 條直接關係，其中 1 條近 30 天新收錄，看這個專案',
+    )
+    await project.trigger('focus')
+    expect(wrapper.find('[aria-live="polite"]').text().replace(/\s+/g, '')).toBe(
+      '實作·名稱implementation-2共1條直接關係，其中1條近30天新收錄看這個專案→',
+    )
   })
 
   it('它應該讓有頁面的節點本身是連結，技術沒有頁面所以是按鈕', async () => {
@@ -172,7 +207,7 @@ describe('HomeGraphMap（首頁桌機版網路圖）', () => {
 
     const article = wrapper.find('a[data-node-id="documentation-3"]')
     expect(article.attributes('href')).toBe('/articles/3')
-    expect(article.attributes('aria-label')).toBe('文章：名稱 documentation-3，共 1 條直接關係，近 30 天新收錄，閱讀這篇文章')
+    expect(article.attributes('aria-label')).toBe('文章：名稱 documentation-3，近 30 天新收錄，共 1 條直接關係，閱讀這篇文章')
     expect(wrapper.find('a[data-node-id="implementation-2"]').attributes('href')).toBe('/projects?implementation=2')
     const external = wrapper.find('a[data-node-id="documentation-4"]')
     expect(external.attributes('href')).toBe('https://example.com/docs')
@@ -196,11 +231,27 @@ describe('HomeGraphMap（首頁桌機版網路圖）', () => {
     expect(wrapper.find('[data-node-id="documentation-4"]').classes()).not.toContain('is-nb')
     expect(wrapper.find('[data-node-id="documentation-3"]').classes()).toContain('is-nb')
     expect(wrapper.findAll('.edge.is-hot')).toHaveLength(2)
-    expect(wrapper.find('[aria-live="polite"]').text().replace(/\s+/g, '')).toBe('技術·名稱technique-1共2條直接關係')
+    expect(wrapper.find('[aria-live="polite"]').text().replace(/\s+/g, '')).toBe('技術·名稱technique-1共2條直接關係，其中1條近30天新收錄')
 
     await tech.trigger('click')
     expect(tech.attributes('aria-pressed')).toBe('false')
     expect(wrapper.find('svg').classes()).not.toContain('has-focus')
+  })
+
+  it.each([
+    ['Enter', 'Enter'],
+    ['空白鍵', ' '],
+  ])('它應該讓技術節點按 %s 切換固定選取', async (name, key) => {
+    stubViewport(true)
+    const { wrapper } = await mountPanel(withLayout())
+    const tech = wrapper.find('[data-node-id="technique-1"]')
+
+    await tech.trigger('keydown', { key })
+    expect(tech.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('svg').classes()).toContain('has-focus')
+
+    await tech.trigger('keydown', { key })
+    expect(tech.attributes('aria-pressed')).toBe('false')
   })
 
   it('它應該在鍵盤聚焦節點時在讀出列寫出它，失焦時清掉', async () => {

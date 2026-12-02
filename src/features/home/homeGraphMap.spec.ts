@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { GraphDto, GraphNodeDto } from '@/api/graph'
 import {
+  FRAME_PAD_PT,
   MAX_STAGE_HEIGHT_PX,
   buildHomeGraphMap,
   edgeKey,
@@ -29,13 +30,15 @@ const node = (id: string, x: number | null, y: number | null, extra: Partial<Gra
 // 舊後端的節點：沒有 x、y 欄位（不是 null，是整個沒有）
 const withoutCoords = (n: GraphNodeDto): GraphNodeDto =>
   Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'x' && k !== 'y')) as unknown as GraphNodeDto
-const edge = (source: string, target: string, predicate: string | null = 'usedBy') => ({
+const edge = (source: string, target: string, predicate: string | null = 'usedBy', addedAt: string | null = null) => ({
   source,
   target,
   predicate,
   label: null,
   relation_id: null,
+  added_at: addedAt,
 })
+const P = FRAME_PAD_PT
 const dto = (over: Partial<GraphDto> = {}): GraphDto => ({
   nodes: [node('technique-1', 10, 20), node('implementation-1', 110, 20), node('documentation-1', 60, 80)],
   edges: [edge('technique-1', 'implementation-1'), edge('documentation-1', 'technique-1', 'specs')],
@@ -44,12 +47,12 @@ const dto = (over: Partial<GraphDto> = {}): GraphDto => ({
 })
 
 describe('buildHomeGraphMap', () => {
-  it('它應該照後端座標整理出節點、邊與關係數', () => {
+  it('它應該照後端座標整理出節點、邊與關係數（整張平移留白，相對位置不變）', () => {
     const map = buildHomeGraphMap(dto(), NOW)!
 
-    expect(map.width).toBe(200)
-    expect(map.height).toBe(100)
-    expect(map.nodes.map((n) => [n.id, n.x, n.y, n.degree])).toEqual([
+    expect(map.width).toBe(200 + 2 * P)
+    expect(map.height).toBe(100 + 2 * P)
+    expect(map.nodes.map((n) => [n.id, n.x - P, n.y - P, n.degree])).toEqual([
       ['technique-1', 10, 20, 2],
       ['implementation-1', 110, 20, 1],
       ['documentation-1', 60, 80, 1],
@@ -127,6 +130,81 @@ describe('buildHomeGraphMap', () => {
     const map = buildHomeGraphMap(dto({ edges: [edge('technique-1', 'technique-1', 'requires')] }), NOW)!
     expect(map.edges).toHaveLength(0)
     expect(map.relationCount).toBe(0)
+  })
+
+  it('它應該讓最靠邊的節點連鍵盤聚焦外框（半徑 r + 6、描邊 2px）都留在外框裡', () => {
+    // 後端只替每個節點留 14.4pt，最靠邊的節點中心離外框就是 14.4pt；關係數 8 以上的節點半徑最大
+    const hub = Array.from({ length: 8 }, (v, i) => node(`implementation-${i + 1}`, 100, 50))
+    const map = buildHomeGraphMap(
+      {
+        nodes: [node('technique-1', 14.4, 14.4), node('technique-2', 185.6, 85.6), ...hub],
+        edges: hub.flatMap((h) => [edge('technique-1', h.id), edge('technique-2', h.id)]),
+        layout: { width: 200, height: 100 },
+      },
+      NOW,
+    )!
+    const strokePt = 1 // 2px 描邊的一半是 1px；桌機的比例大於 1 px/pt（種子資料約 1.1），換成 pt 不到 1
+    for (const id of ['technique-1', 'technique-2']) {
+      const n = map.nodes.find((x) => x.id === id)!
+      const reach = n.r + 6 + strokePt
+      expect(n.r).toBe(nodeRadius(8))
+      expect(n.x - reach).toBeGreaterThanOrEqual(0)
+      expect(n.y - reach).toBeGreaterThanOrEqual(0)
+      expect(n.x + reach).toBeLessThanOrEqual(map.width)
+      expect(n.y + reach).toBeLessThanOrEqual(map.height)
+    }
+  })
+
+  it('它應該依 added_at 標出新收錄的關係，算出圖例的新關係數與每個節點連著幾條新關係', () => {
+    const map = buildHomeGraphMap(
+      dto({
+        nodes: [...dto().nodes, node('technique-2', 150, 80)],
+        edges: [
+          edge('technique-1', 'implementation-1', 'usedBy', '2026-11-25 10:00:00'),
+          edge('documentation-1', 'technique-1', 'specs', '2026-10-02 00:00:00'),
+          edge('technique-2', 'technique-1', 'requires', null),
+          // 兩端有一端畫不出來：不算
+          edge('technique-1', 'technique-404', 'requires', '2026-11-30 00:00:00'),
+        ],
+      }),
+      NOW,
+    )!
+
+    expect(map.edges.map((e) => [e.key, e.isNew])).toEqual([
+      [edgeKey('technique-1', 'implementation-1'), true],
+      [edgeKey('documentation-1', 'technique-1'), false],
+      [edgeKey('technique-2', 'technique-1'), false],
+    ])
+    expect(map.newRelationCount).toBe(1)
+    expect(map.nodes.map((n) => [n.id, n.newDegree])).toEqual([
+      ['technique-1', 1],
+      ['implementation-1', 1],
+      ['documentation-1', 0],
+      ['technique-2', 0],
+    ])
+  })
+
+  it('它應該在同一對節點的兩條關係有一條是新的時候，把那條線算新的，新關係數只算那一條', () => {
+    const map = buildHomeGraphMap(
+      dto({
+        edges: [
+          edge('technique-1', 'implementation-1', 'usedBy', '2026-10-02 00:00:00'),
+          edge('implementation-1', 'technique-1', 'subjectOfProject', '2026-11-28 00:00:00'),
+        ],
+      }),
+      NOW,
+    )!
+
+    expect(map.edges).toHaveLength(1)
+    expect(map.edges[0]).toMatchObject({ about: true, isNew: true })
+    expect(map.newRelationCount).toBe(1)
+    expect(map.relationCount).toBe(2)
+  })
+
+  it('它應該在舊後端沒有關係的 added_at 時一條新關係都不標', () => {
+    const map = buildHomeGraphMap(dto(), NOW)!
+    expect(map.edges.every((e) => !e.isNew)).toBe(true)
+    expect(map.newRelationCount).toBe(0)
   })
 
   it('它應該依 added_at 標出新收錄的節點', () => {

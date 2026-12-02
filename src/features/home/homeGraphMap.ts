@@ -6,6 +6,9 @@ import { LABEL_MAX_WIDTH_PX, truncateLabel } from '@/features/graph/labels'
 // 排好的），前端只把整張圖等比縮放進畫布，不跑力模擬。這裡放純邏輯：判斷資料能不能這樣畫、
 // 算節點大小與「新收錄」、名稱擺放；畫面在 HomeGraphMap.vue。
 // 資料沒有座標（舊後端、後端從來沒排好過版面）時 buildHomeGraphMap 回 null，首頁退回原本的力導向畫布。
+//
+// 「新收錄」（站主決定：節點與關係第一次收進站上的時間，added_at）節點與關係都標：
+// 近 NEW_DAYS 天內加入的節點外面多一圈、關係的線換顏色，樣式見 HomeGraphMap.vue。
 
 /** 「新收錄」：加入網站不超過幾天（含第 30 天） */
 export const NEW_DAYS = 30
@@ -19,6 +22,11 @@ const LABEL_BOX_PX = 16
 const HUB_DEGREE = 5
 /** 節點的點擊範圍半徑（pt），跟後端排版時給每個節點留的半徑一樣 */
 export const HIT_RADIUS_PT = 14.4
+/**
+ * 後端外框四邊再加的留白（pt）。後端只替每個節點留 14.4pt，最靠邊的節點中心離外框就這麼遠；
+ * 鍵盤聚焦外框半徑最大 14.2 + 6 = 20.2pt（再加 2px 描邊的一半），不加留白會被畫布切掉一截
+ */
+export const FRAME_PAD_PT = 8
 
 const DAY_MS = 86_400_000
 
@@ -32,6 +40,8 @@ export interface MapNode {
   y: number
   degree: number
   isNew: boolean
+  /** 連到這個節點的線裡，近 NEW_DAYS 天新加的有幾條 */
+  newDegree: number
   /** 節點圓半徑（pt） */
   r: number
 }
@@ -41,6 +51,8 @@ export interface MapEdge {
   source: string
   target: string
   about: boolean
+  /** 近 NEW_DAYS 天新加的關係（同一對節點有兩條關係時，任一條是新的就算） */
+  isNew: boolean
 }
 
 export interface HomeGraphMap {
@@ -50,6 +62,8 @@ export interface HomeGraphMap {
   edges: MapEdge[]
   /** 圖上畫得出來的直接關係條數（圖例用）：同一對節點有兩種述詞時算兩條，線只畫一條 */
   relationCount: number
+  /** 其中近 NEW_DAYS 天新加的關係條數（圖例用，算法同上） */
+  newRelationCount: number
   neighbors: Map<string, Set<string>>
 }
 
@@ -83,6 +97,7 @@ export function isNewEntry(addedAt: string | null | undefined, now: number): boo
  * 只畫有座標的節點：未公開的文件、登入才看得到的不公開實作、上次排版之後才加入的節點後端給 null，
  * 首頁不畫它們（站主決定首頁不放未公開的節點）；active 為 false 的再擋一次，不靠後端一定給 null。
  * 邊只留兩端都畫得出來的；節點大小用畫出來的邊算。
+ * 座標整張往右下平移 FRAME_PAD_PT、外框四邊各加 FRAME_PAD_PT（只是平移，相對位置照後端的）。
  */
 export function buildHomeGraphMap(dto: GraphDto, now: number): HomeGraphMap | null {
   const layout = dto.layout
@@ -97,25 +112,35 @@ export function buildHomeGraphMap(dto: GraphDto, now: number): HomeGraphMap | nu
   const edges: MapEdge[] = []
   const seen = new Set<string>()
   let relationCount = 0
+  let newRelationCount = 0
   for (const e of dto.edges) {
     if (e.source === e.target || !ids.has(e.source) || !ids.has(e.target)) continue
     relationCount++
     const key = edgeKey(e.source, e.target)
-    // 同一對節點之間有兩種述詞時只畫一條線（畫兩條會完全重疊）；有「關於」就標「關於」的圈
     const about = isAboutLink(e.predicate)
+    const isNew = isNewEntry(e.added_at, now)
+    if (isNew) newRelationCount++
+    // 同一對節點之間有兩種述詞時只畫一條線（畫兩條會完全重疊）；有「關於」就標「關於」的圈，有一條是新的就算新
     if (seen.has(key)) {
-      if (about) {
-        const prev = edges.find((x) => x.key === key)
-        if (prev) prev.about = true
+      const prev = edges.find((x) => x.key === key)
+      if (prev) {
+        prev.about ||= about
+        prev.isNew ||= isNew
       }
       continue
     }
     seen.add(key)
-    edges.push({ key, source: e.source, target: e.target, about })
+    edges.push({ key, source: e.source, target: e.target, about, isNew })
     neighbors.get(e.source)!.add(e.target)
     neighbors.get(e.target)!.add(e.source)
   }
 
+  const newDegree = new Map<string, number>()
+  for (const e of edges) {
+    if (!e.isNew) continue
+    newDegree.set(e.source, (newDegree.get(e.source) ?? 0) + 1)
+    newDegree.set(e.target, (newDegree.get(e.target) ?? 0) + 1)
+  }
   const nodes: MapNode[] = placed.map((n) => {
     const degree = neighbors.get(n.id)!.size
     return {
@@ -124,14 +149,23 @@ export function buildHomeGraphMap(dto: GraphDto, now: number): HomeGraphMap | nu
       label: n.label,
       subtype: n.subtype ?? null,
       url: n.url ?? null,
-      x: n.x as number,
-      y: n.y as number,
+      x: (n.x as number) + FRAME_PAD_PT,
+      y: (n.y as number) + FRAME_PAD_PT,
       degree,
       isNew: isNewEntry(n.added_at, now),
+      newDegree: newDegree.get(n.id) ?? 0,
       r: nodeRadius(degree),
     }
   })
-  return { width: layout.width, height: layout.height, nodes, edges, relationCount, neighbors }
+  return {
+    width: layout.width + 2 * FRAME_PAD_PT,
+    height: layout.height + 2 * FRAME_PAD_PT,
+    nodes,
+    edges,
+    relationCount,
+    newRelationCount,
+    neighbors,
+  }
 }
 
 /** 每個 pt 換成幾個 CSS px：寬度吃滿畫布，但高度不超過 maxHeight */

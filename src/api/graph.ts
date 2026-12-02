@@ -36,6 +36,9 @@ export interface GraphEdgeDto {
   predicate: string | null
   label: string | null
   relation_id: number | null
+  // 這條關係加入網站的時間（Y-m-d H:i:s，UTC）。開始記錄之前就存下來的關係是 null，不回補；
+  // 沒登入時連到未公開文件的關係也是 null。首頁網路圖的「新收錄」用它。舊後端沒有這個欄位
+  added_at?: string | null
   /** @deprecated 後端之後會移除這個欄位；現在一律是 false，前端不再依它改變畫面 */
   stale?: boolean
 }
