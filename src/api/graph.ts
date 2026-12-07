@@ -19,6 +19,13 @@ export interface GraphNodeDto {
   // 2026-10-04 以前的示範資料快照沒有這兩個欄位，所以是 optional
   subtype?: string | null
   url?: string | null
+  // 文件是否已公開；技術、實作一律 true。舊後端沒有這個欄位
+  active?: boolean
+  // 首頁網路圖的座標（單位 pt，原點左上、y 向下），後端依沒登入時看得到的公開圖排好，
+  // 落在 layout.rings 的其中一圈上（圈依連結數分，節點類別看 type）。null＝不在首頁圖上：引用文件、未公開的文件、
+  // 登入才看得到的不公開實作、上次排版之後才加入的節點；舊後端沒有這兩個欄位
+  x?: number | null
+  y?: number | null
 }
 
 export interface GraphEdgeDto {
@@ -31,9 +38,28 @@ export interface GraphEdgeDto {
   stale?: boolean
 }
 
+/** 首頁圖的圈：hub 在中心、middle 在中間、outer 在最外面；依連結數分，不是依類別 */
+export type GraphLayoutRingKey = 'hub' | 'middle' | 'outer'
+
+export interface GraphLayoutRingDto {
+  key: GraphLayoutRingKey
+  /** 這一圈的半徑（pt） */
+  r: number
+}
+
+export interface GraphLayoutDto {
+  width: number
+  height: number
+  center: { x: number; y: number }
+  rings: GraphLayoutRingDto[]
+}
+
 export interface GraphDto {
   nodes: GraphNodeDto[]
   edges: GraphEdgeDto[]
+  // 首頁網路圖的版面（pt）：外框、圓心與同心圓。圈由內到外是 hub、middle、outer，依連結數平均分三圈，
+  // 沒有節點的圈不會出現（只有一組時只有 hub、兩組時是 hub 與 outer），所以要用 key 找圈、讀 r，不能假設位置。版面排失敗、後端從來沒排好過時是 null；舊後端沒有這個欄位
+  layout?: GraphLayoutDto | null
 }
 
 export function fetchGraph(): Promise<GraphDto> {
