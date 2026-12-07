@@ -10,6 +10,7 @@ import {
   HIT_RADIUS_PX,
   LABEL_PX,
   fitGeometry,
+  nearestNode,
   placeNodeLabels,
   placeNodes,
   routeHighlight,
@@ -144,6 +145,19 @@ async function moveFocus(from: string, step: number | 'first' | 'last') {
   await nextTick()
   stage.value?.querySelector<SVGGElement>(`[data-node-id="${CSS.escape(target.id)}"]`)?.focus()
 }
+// 點擊範圍（看不見的圓，半徑 HIT_RADIUS_PX）會互相蓋住，瀏覽器只會把點擊交給最上面那個。
+// 滑鼠或手指點的（detail 大於 0，有座標）改交給圓心離點擊位置最近的節點；沒有座標的（鍵盤、程式觸發）照原本的
+function onNodeClick(ev: MouseEvent, id: string) {
+  const svg = stage.value?.querySelector('svg')
+  const g = geo.value
+  if (ev.detail > 0 && svg && g) {
+    const rect = svg.getBoundingClientRect()
+    const k = rect.width > 0 ? g.size / rect.width : 1
+    const near = nearestNode(visibleNodes.value, (ev.clientX - rect.left) * k, (ev.clientY - rect.top) * k, HIT_RADIUS_PX)
+    if (near) id = near.id
+  }
+  toggle(id)
+}
 function onNodeKeydown(ev: KeyboardEvent, id: string) {
   switch (ev.key) {
     case 'Enter':
@@ -219,7 +233,7 @@ const edgePos = (source: string, target: string) => {
             @blur="focusId = null"
             @pointerenter="onPointerEnter($event, n.id)"
             @pointerleave="onPointerLeave($event, n.id)"
-            @click.stop="toggle(n.id)"
+            @click.stop="onNodeClick($event, n.id)"
             @keydown="onNodeKeydown($event, n.id)"
           >
             <circle class="hit" :cx="n.x" :cy="n.y" :r="HIT_RADIUS_PX" />
@@ -246,14 +260,14 @@ const edgePos = (source: string, target: string) => {
     </div>
 
     <!-- 顏色說明：節點是什麼類別只靠顏色分，用跟節點同一份的色點 -->
-    <p class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-(--text-ink-muted)">
+    <p class="m-0 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-(--text-ink-muted)">
       <span>節點顏色代表類別</span>
       <GraphLegendDots />
     </p>
 
     <!-- 讀出列：選取的節點的名稱與連結，固定放在圖下面、固定高度，內容變化不推動版面 -->
     <p
-      class="min-h-11 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-(--text-ink-muted)"
+      class="m-0 min-h-11 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-(--text-ink-muted)"
       aria-live="polite"
     >
       <template v-if="readout">
@@ -286,12 +300,16 @@ const edgePos = (source: string, target: string) => {
   stroke-width: 1px;
   opacity: 0.22;
 }
+/* 線細一點、淡一點：圖中心的線很密，太粗的線會從名稱中間穿過去。選取與路線的線照舊是完整的強調色 */
 .edge {
   stroke: var(--edge-real);
-  stroke-width: 1.4px;
+  stroke-width: 1px;
+  stroke-opacity: 0.85;
 }
 .edge.is-hot {
   stroke: var(--text-accent);
+  stroke-width: 1.6px;
+  stroke-opacity: 1;
 }
 .disc {
   stroke: var(--bg-page);
@@ -339,7 +357,7 @@ const edgePos = (source: string, target: string) => {
   font-family: var(--font-sans);
   paint-order: stroke;
   stroke: var(--bg-page);
-  stroke-width: 3px;
+  stroke-width: 5px;
   stroke-linejoin: round;
   pointer-events: none;
   user-select: none;

@@ -22,11 +22,13 @@ const props = withDefaults(
     message: string
     /** 白話標題，說明什麼載不到 */
     title?: string
+    /** panel 樣式的說明句；沒給就用通用的 PANEL_TEXT。notice 樣式固定是示範資料那句，不看這個 */
+    text?: string
     variant?: 'notice' | 'panel'
     /** 按「重新載入」要做的事；沒給就重新整理整個頁面 */
     retry?: () => void
   }>(),
-  { title: '資料暫時載不到', variant: 'notice', retry: undefined },
+  { title: '資料暫時載不到', text: undefined, variant: 'notice', retry: undefined },
 )
 
 const NOTICE_TEXT = '以下是示範資料，不是最新內容。'
@@ -76,7 +78,7 @@ function reload() {
       >!</span
     >
     <p class="m-0 mt-3 text-center text-base leading-6 font-bold text-(--text-ink-main)">{{ title }}</p>
-    <p class="m-0 mt-1 max-w-[36ch] text-center text-(length:--type-caption-size) leading-(--type-caption-leading) text-(--text-ink-body)">{{ PANEL_TEXT }}</p>
+    <p class="m-0 mt-1 max-w-[36ch] text-center text-(length:--type-caption-size) leading-(--type-caption-leading) text-(--text-ink-body)">{{ text ?? PANEL_TEXT }}</p>
     <BaseButton type="button" variant="solid" class="mt-4" @click="reload">重新載入</BaseButton>
     <p v-if="message" data-test="load-failed-detail" class="m-0 mt-3 break-all text-center font-mono text-(length:--type-mono-size) leading-(--type-mono-leading) text-(--text-ink-muted)">{{ message }}</p>
   </div>

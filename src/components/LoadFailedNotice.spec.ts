@@ -30,6 +30,16 @@ describe('LoadFailedNotice', () => {
       expect(wrapper.get('button').text()).toBe('重新載入')
     })
 
+    it('它應該 panel 樣式可以換說明句、沒給就用通用那句；notice 樣式不看 text', () => {
+      const custom = mount(LoadFailedNotice, { props: { variant: 'panel', message: '', title: '標題', text: '請稍後再按重新載入。' } })
+      expect(custom.findAll('p').map((p) => p.text())).toEqual(['標題', '請稍後再按重新載入。'])
+      const plain = mount(LoadFailedNotice, { props: { variant: 'panel', message: '', title: '標題' } })
+      expect(plain.text()).toContain('資料暫時取不到，過一會兒再試一次。')
+      const notice = mount(LoadFailedNotice, { props: { variant: 'notice', message: '', title: '標題', text: '不會出現' } })
+      expect(notice.text()).toContain('以下是示範資料，不是最新內容。')
+      expect(notice.text()).not.toContain('不會出現')
+    })
+
     it('它應該在沒給標題時用通用標題（首頁知識網路面板沒有傳標題）', () => {
       const wrapper = mount(LoadFailedNotice, { props: { message: 'x' } })
 

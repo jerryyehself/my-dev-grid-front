@@ -36,8 +36,11 @@ export const LABEL_VERTICAL_CAP_DEG = 30
 export const NODE_R_MIN_PX = 4
 export const NODE_R_STEP_PX = 0.4
 export const NODE_R_MAX_DEGREE = 8
-/** 點擊範圍半徑（px）。hub 圈在手機上相鄰節點只隔約 21px，再大就會互相蓋住 */
-export const HIT_RADIUS_PX = 10
+/**
+ * 點擊範圍半徑（px）：直徑 24px，WCAG 2.2 的 2.5.8 目標尺寸下限，看不見、不改畫面。
+ * hub 圈在手機上相鄰節點只隔約 19px，點擊範圍會互相蓋住，所以點到重疊處時改用 nearestNode 挑離手指最近的節點
+ */
+export const HIT_RADIUS_PX = 12
 /** 圖的四周留白（px）：放得下最大的節點、選取外框，以及最外圈正上方、正下方節點的名稱（一行高加間距） */
 export const EDGE_PAD_PX = 28
 
@@ -195,10 +198,12 @@ export function fitGeometry(map: HomeGraphMap, stageWidth: number): Geometry | n
 }
 
 /**
- * 圖下面的顏色說明一行（20）、讀出列（44）加上三塊之間兩個間距（本站 gap-2.5 是 30px）的高度（px），
- * 載入中的佔位框要把它算進去。HomeGraphMap.vue 的版面改了要跟著改（用瀏覽器量過：手機與桌機載入前後同高）
+ * 圖下面的高度（px）：顏色說明一行（text-sm，20）＋讀出列（min-h-11，44）＋三塊之間兩個 gap-2.5（各 10）。
+ * 載入中的佔位框要把它算進去。依賴 HomeGraphMap.vue 的這幾個 class：外層 flex-col gap-2.5、說明與讀出列兩個
+ * <p> 都要 m-0（不然 base.css 的 `.global-page-wrapper p` 會各加 1.25rem 的 margin-bottom）、說明行 text-sm、
+ * 讀出列 min-h-11。這幾個改了要跟著改；用瀏覽器量過手機與桌機載入前後同高
  */
-const BELOW_GRAPH_PX = 124
+const BELOW_GRAPH_PX = 20 + 44 + 2 * 10
 
 /**
  * 載入中的佔位框高度（px）：圖畫出來的高度（不管資料長怎樣，圖高就是寬度扣掉左右留的名稱空間）加上圖下面的
@@ -209,6 +214,23 @@ export function graphBlockHeight(stageWidth: number): number | null {
   const size = Math.min(stageWidth, MAX_STAGE_PX)
   const outerRoom = size >= OUTER_ROOM_MIN_STAGE_PX ? OUTER_LABEL_ROOM_PX : 0
   return Math.round(size - 2 * outerRoom + BELOW_GRAPH_PX)
+}
+
+/**
+ * 離 (x, y) 最近的節點（螢幕 px），而且距離不超過 maxDist；沒有就回 null。距離一樣近時取在 nodes 裡排前面的。
+ * 點擊範圍互相蓋住時，瀏覽器會把點擊交給最上面那個，用這個改成交給圓心離手指最近的。
+ */
+export function nearestNode<T extends { x: number; y: number }>(nodes: T[], x: number, y: number, maxDist: number): T | null {
+  let best: T | null = null
+  let bestD = Infinity
+  for (const n of nodes) {
+    const d = Math.hypot(n.x - x, n.y - y)
+    if (d <= maxDist && d < bestD) {
+      best = n
+      bestD = d
+    }
+  }
+  return best
 }
 
 export interface PlacedNode extends MapNode {

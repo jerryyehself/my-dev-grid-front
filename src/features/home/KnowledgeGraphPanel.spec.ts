@@ -162,28 +162,27 @@ describe('首頁網路圖：沒有版面時', () => {
     expect(wrapper.text()).toBe('知識網路圖暫時無法顯示：版面還沒排好，過一會兒重新整理再試一次。')
   })
 
-  // 載入失敗的真實組合：fetchGraphOrDemo 退回的示範資料快照沒有 layout，loadError 是 describeLoadError() 的白話句
-  it('它應該在載入失敗退回示範資料快照（沒有 layout）時用面板樣式的失敗提示，不說示範資料、不再印另一句', async () => {
-    expect((graphDemoFixture as GraphDto).layout).toBeUndefined()
-    const { wrapper } = await mountPanel(graphDemoFixture as GraphDto, { loadError: '伺服器錯誤（500）' })
+  // 載入失敗的真實組合：fetchGraphOrDemo 退回的示範資料快照沒有 layout，loadError 是 describeLoadError() 的白話句。
+  // 站主決定：卡片文字簡單直接、不寫原因那行灰字，標題與說明不重複
+  it.each([['伺服器錯誤（500）'], ['連不上網路'], ['']])(
+    '它應該在載入失敗（%s）退回示範資料快照（沒有 layout）時用面板樣式的失敗卡片：簡單的標題與說明、沒有原因灰字、不說示範資料',
+    async (loadError) => {
+      expect((graphDemoFixture as GraphDto).layout).toBeUndefined()
+      const { wrapper } = await mountPanel(graphDemoFixture as GraphDto, { loadError })
 
-    expect(wrapper.find('svg').exists()).toBe(false)
-    const alert = wrapper.get('[role="alert"]')
-    expect(alert.text()).toContain('知識網路圖暫時載不到')
-    expect(alert.text()).toContain('資料暫時取不到，過一會兒再試一次。')
-    expect(alert.text()).toContain('重新載入')
-    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('伺服器錯誤（500）')
-    expect(wrapper.text()).not.toContain('以下是示範資料')
-    expect(wrapper.text()).not.toContain('暫時無法顯示')
-    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-  })
-
-  it('它應該在載入失敗、白話原因是空字串時仍用面板樣式，只是沒有細節小字', async () => {
-    const { wrapper } = await mountPanel(graphDemoFixture as GraphDto, { loadError: '' })
-    expect(wrapper.get('[role="alert"]').text()).toContain('知識網路圖暫時載不到')
-    expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('以下是示範資料')
-  })
+      expect(wrapper.find('svg').exists()).toBe(false)
+      expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+      const alert = wrapper.get('[role="alert"]')
+      expect(alert.findAll('p').map((p) => p.text())).toEqual(['知識網路圖載入失敗', '請稍後再按重新載入。'])
+      expect(alert.get('button').text()).toBe('重新載入')
+      // 原因不顯示在畫面上（console 裡有）
+      expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain(loadError || '伺服器')
+      expect(wrapper.text()).not.toContain('以下是示範資料')
+      expect(wrapper.text()).not.toContain('暫時無法顯示')
+      expect(wrapper.text()).not.toContain('暫時載不到')
+    },
+  )
 
   it('它應該在 dto 是 null 時也不壞', async () => {
     const { wrapper } = await mountPanel(null)
@@ -191,10 +190,10 @@ describe('首頁網路圖：沒有版面時', () => {
     expect(wrapper.text()).toContain('暫時無法顯示')
   })
 
-  it('它應該在 dto 是 null 又有載入錯誤時用面板樣式的失敗提示', async () => {
+  it('它應該在 dto 是 null 又有載入錯誤時也用同一張失敗卡片', async () => {
     const { wrapper } = await mountPanel(null, { loadError: '連不上網路' })
-    expect(wrapper.get('[role="alert"]').text()).toContain('知識網路圖暫時載不到')
-    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('連不上網路')
+    expect(wrapper.get('[role="alert"]').text()).toContain('知識網路圖載入失敗')
+    expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
   })
 })
 
@@ -333,6 +332,64 @@ describe('首頁網路圖：點節點', () => {
     expect(hasLabel(wrapper, 'technique-9')).toBe(true)
     await n.trigger('blur')
     expect(hasLabel(wrapper, 'technique-9')).toBe(false)
+  })
+
+  describe('點擊範圍：24px、重疊處挑最近的', () => {
+    const centre = (w: VueWrapper, id: string) => {
+      const c = w.find(`[data-node-id="${id}"] .disc`)
+      return { x: Number(c.attributes('cx')), y: Number(c.attributes('cy')) }
+    }
+    // VTU 的 trigger 設不了 detail（滑鼠點擊 detail 是 1、鍵盤與程式觸發是 0），直接送 MouseEvent
+    const clickAt = async (w: VueWrapper, id: string, pos: { x: number; y: number } | null, detail = 1) => {
+      const el = w.get(`[data-node-id="${id}"]`).element
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX: pos?.x ?? 0, clientY: pos?.y ?? 0 }))
+      await flushPromises()
+    }
+    it('它應該每個節點有直徑 24px 的看不見的點擊範圍，不改節點本身的大小', async () => {
+      const { wrapper } = await mountPanel(withLayout())
+      for (const g of wrapper.findAll('.node')) {
+        expect(Number(g.get('.hit').attributes('r'))).toBeGreaterThanOrEqual(12)
+        expect(g.get('.hit').attributes('fill')).toBeUndefined() // 透明靠 CSS
+      }
+      expect(Number(wrapper.get('.disc').attributes('r'))).toBeLessThan(8)
+    })
+
+    it('它應該點擊範圍重疊時交給圓心離點擊位置最近的節點，不是 DOM 裡最上面那個', async () => {
+      setWidth(1120)
+      const { wrapper } = await mountPanel(crowded())
+      const a = centre(wrapper, 'technique-8')
+      const b = centre(wrapper, 'technique-9')
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(12)
+      // 瀏覽器把點擊交給 technique-8 的 g（上面那個），座標卻貼著 technique-9
+      await clickAt(wrapper, 'technique-8', b)
+      expect(wrapper.get('.node.is-selected').attributes('data-node-id')).toBe('technique-9')
+      // 取消後，點 technique-9 的範圍裡貼著 technique-8 的位置，選到的是 technique-8
+      await clickAt(wrapper, 'technique-9', b)
+      expect(wrapper.find('.node.is-selected').exists()).toBe(false)
+      await clickAt(wrapper, 'technique-9', a)
+      expect(wrapper.get('.node.is-selected').attributes('data-node-id')).toBe('technique-8')
+    })
+
+    it('它應該在點擊座標離所有節點都超過範圍，或沒有座標（鍵盤、程式觸發）時照事件落在哪個節點算', async () => {
+      setWidth(1120)
+      const { wrapper } = await mountPanel(crowded())
+      const b = centre(wrapper, 'technique-9')
+      // 沒有 detail：跟鍵盤 Enter 一樣，不重新挑
+      await clickAt(wrapper, 'technique-8', b, 0)
+      expect(wrapper.get('.node.is-selected').attributes('data-node-id')).toBe('technique-8')
+      await clickAt(wrapper, 'technique-8', b, 0)
+      expect(wrapper.find('.node.is-selected').exists()).toBe(false)
+      // 座標離兩個都很遠：算落在哪個節點的 g
+      await clickAt(wrapper, 'technique-8', { x: 5, y: 5 })
+      expect(wrapper.get('.node.is-selected').attributes('data-node-id')).toBe('technique-8')
+    })
+
+    it('它應該鍵盤選取不受影響：Enter 選自己', async () => {
+      setWidth(1120)
+      const { wrapper } = await mountPanel(crowded())
+      await wrapper.get('[data-node-id="technique-9"]').trigger('keydown', { key: 'Enter' })
+      expect(wrapper.get('.node.is-selected').attributes('data-node-id')).toBe('technique-9')
+    })
   })
 
   it('它應該移掉元件後不再聽 Esc', async () => {

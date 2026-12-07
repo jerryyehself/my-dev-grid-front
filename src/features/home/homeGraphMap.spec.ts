@@ -11,6 +11,7 @@ import {
   fitGeometry,
   graphBlockHeight,
   labelSides,
+  nearestNode,
   nodeRadiusPx,
   placeNodeLabels,
   placeNodes,
@@ -296,14 +297,34 @@ describe('fitGeometry：縮放', () => {
   })
 })
 
+describe('nearestNode：點擊範圍重疊時挑最近的', () => {
+  const nodes = [
+    { id: 'a', x: 100, y: 100 },
+    { id: 'b', x: 110, y: 100 },
+    { id: 'c', x: 300, y: 300 },
+  ]
+  it('它應該挑圓心離點擊位置最近的，不管排在前面還是後面', () => {
+    expect(nearestNode(nodes, 108, 100, 12)!.id).toBe('b')
+    expect(nearestNode(nodes, 102, 100, 12)!.id).toBe('a')
+  })
+  it('它應該超過 maxDist 就回 null，剛好等於算在範圍內', () => {
+    expect(nearestNode(nodes, 200, 200, 12)).toBeNull()
+    expect(nearestNode(nodes, 112, 100, 2)!.id).toBe('b')
+    expect(nearestNode(nodes, 113, 100, 2)).toBeNull()
+    expect(nearestNode([], 0, 0, 12)).toBeNull()
+  })
+  it('它應該距離一樣近時取排在前面的', () => {
+    expect(nearestNode(nodes, 105, 100, 12)!.id).toBe('a')
+  })
+})
+
 describe('graphBlockHeight：載入中佔位框的高度', () => {
   const m = build()
   it('它應該跟畫出來的圖一樣高再加上圖下面的說明與讀出列，手機與桌機都是', () => {
+    // 圖下面：說明 20 ＋ 讀出列 44 ＋ 兩個 gap-2.5（各 10）＝ 84
     for (const w of [320, 390, 600, 799, 800, 850, 1120]) {
       const g = fitGeometry(m, w)!
-      const h = graphBlockHeight(w)!
-      expect(h - g.height).toBeGreaterThanOrEqual(120)
-      expect(h - g.height).toBeLessThanOrEqual(130)
+      expect(graphBlockHeight(w)).toBe(Math.round(g.height + 84))
     }
   })
 
