@@ -1,36 +1,44 @@
-import type { GraphDto, GraphNodeType, GraphPathDto } from '@/api/graph'
-import { truncateLabel } from '@/features/graph/labels'
+import type { GraphDto, GraphLayoutRingKey, GraphNodeType, GraphPathDto } from '@/api/graph'
+import { LABEL_MAX_WIDTH_PX, truncateLabel } from '@/features/graph/labels'
 
 // 首頁網路圖：同心圓、只能看。座標全部來自後端（GET /api/graph 的 x、y 與 layout，後端
 // HomeGraphLayout 排好的），前端只把整張圖等比縮放進容器，不跑力模擬。這裡放純邏輯：
-// 判斷資料能不能這樣畫、把後端的 pt 換成螢幕 px、算每一圈的名稱與節點名稱的擺放；畫面在 HomeGraphMap.vue。
+// 判斷資料能不能這樣畫、把後端的 pt 換成螢幕 px、算節點名稱的擺放；畫面在 HomeGraphMap.vue。
+// 圈是依連結數分的（hub 最多、middle、outer），不是依類別：節點屬於哪一圈看它離圓心多遠，
+// 節點是什麼類別（技術、實作、文件）只看 type，在畫面上只靠顏色分。
 // 資料沒有版面（舊後端、版面排失敗）時 buildHomeGraphMap 回 null，首頁改顯示一句說明、不畫圖。
 
 /** 圖最高（也是最寬）幾 px：容器更寬時圖不再放大，置中 */
 export const MAX_STAGE_PX = 800
 /** 節點名稱的字級（px），中文標籤的下限 13px */
 export const LABEL_PX = 13
-/** 圈名（實作、技術、文件）的字級（px） */
-export const RING_LABEL_PX = 13
-/** 圖最外圈外面留給節點名稱的寬度（px） */
+/** 容器寬度到這個數字，圖最外圈的左右兩側才多留名稱的空間；再窄就不留，整張圖盡量放大，放不下的名稱不畫 */
+export const OUTER_ROOM_MIN_STAGE_PX = 900
+/** 容器夠寬時，圖最外圈外面（左右各）留給名稱的寬度（px） */
 export const OUTER_LABEL_ROOM_PX = 110
-/** 容器寬度到這個數字才畫節點名稱；再窄的話圈跟圈之間放不下一個像樣的名稱，只留圈名，點節點看名稱 */
-export const LABELS_MIN_STAGE_PX = 900
 /** 名稱至少要有這麼多 px 的空間才畫（約三個中文字），不然截出來只剩「…」 */
 const MIN_LABEL_ROOM_PX = 40
-/** 名稱離節點邊緣的距離（px） */
-const LABEL_GAP_PX = 4
+/** 名稱離節點邊緣的距離（px），朝左右放時 */
+const LABEL_GAP_X_PX = 6
+/** 名稱離節點邊緣的距離（px），放上方、下方時 */
+const LABEL_GAP_Y_PX = 4
+/** 名稱的框高（px） */
+const LABEL_H_PX = 16
+/** 框左右多留的 px，兩個名稱的框至少隔這麼遠才算沒重疊 */
+const LABEL_PAD_X_PX = 2
+/** 離正上方、正下方這個角度以內的節點，名稱改放上方或下方（一個上一個下交錯），不朝左右放 */
+export const LABEL_VERTICAL_CAP_DEG = 30
 /** 節點圓半徑（px）：關係越多越大，8 條封頂。手機上整張圖只有三百多 px 寬，用 px 定大小才不會縮成點 */
 export const NODE_R_MIN_PX = 4
 export const NODE_R_STEP_PX = 0.4
 export const NODE_R_MAX_DEGREE = 8
-/** 點擊範圍半徑（px）。實作圈在手機上相鄰節點只隔約 21px，再大就會互相蓋住 */
+/** 點擊範圍半徑（px）。hub 圈在手機上相鄰節點只隔約 21px，再大就會互相蓋住 */
 export const HIT_RADIUS_PX = 10
-/** 圖的四周留白（px）：放得下最大的節點與選取外框 */
-export const EDGE_PAD_PX = 14
+/** 圖的四周留白（px）：放得下最大的節點、選取外框，以及最外圈正上方、正下方節點的名稱（一行高加間距） */
+export const EDGE_PAD_PX = 28
 
-/** 圈由內到外的順序，也是鍵盤方向鍵走訪的順序 */
-const RING_ORDER: GraphNodeType[] = ['implementation', 'technique', 'documentation']
+/** 圈由內到外的順序 */
+const RING_KEYS: GraphLayoutRingKey[] = ['hub', 'middle', 'outer']
 
 export interface MapNode {
   id: string
@@ -38,6 +46,8 @@ export interface MapNode {
   label: string
   subtype: string | null
   url: string | null
+  /** 節點在哪一圈：離圓心的距離最接近哪一圈的半徑 */
+  ring: GraphLayoutRingKey
   /** 圓心為原點的座標（pt，y 向下） */
   dx: number
   dy: number
@@ -51,14 +61,16 @@ export interface MapEdge {
 }
 
 export interface MapRing {
-  type: GraphNodeType
+  key: GraphLayoutRingKey
   /** pt */
   r: number
 }
 
 export interface HomeGraphMap {
-  /** 由內到外，只含後端給的、半徑有效的圈 */
+  /** 由內到外，只含後端給的、key 認得而且半徑有效的圈 */
   rings: MapRing[]
+  /** 整張圖的半徑（pt）：最外圈與離圓心最遠的節點取大的，縮放以它為準 */
+  extent: number
   /** 照圈由內到外、同一圈裡由正上方順時針的順序 */
   nodes: MapNode[]
   edges: MapEdge[]
@@ -85,25 +97,26 @@ function clockwiseFromTop(dx: number, dy: number): number {
 
 /**
  * 整理成可以直接畫的形狀；畫不出來時回 null（呼叫端顯示一句說明）：
- * - 沒有 layout（舊後端、版面排失敗）、圓心不是有限數字、沒有半徑有效的圈
+ * - 沒有 layout（舊後端、版面排失敗）、圓心不是有限數字、沒有 key 認得而且半徑有效的圈
  * - 一個畫得出來的節點都沒有
- * 只畫有座標、而且後端給了這個類別的圈的節點：座標是 null 的（引用文件、未公開的文件、登入才看得到的
- * 不公開實作、上次排版之後才加入的節點）不畫；active 為 false 的再擋一次，不靠後端一定給 null。
+ * 圈用 key（hub、middle、outer）認，半徑讀 r：後端只列有節點的圈（一組時只有 hub，兩組時是 hub 與 outer），
+ * 所以不能假設圈的位置或固定半徑。節點只要有有限的座標、active 不是 false 就畫，不看類別；座標是 null 的
+ * （引用文件、未公開的文件、登入才看得到的不公開實作、上次排版之後才加入的節點）不畫。
+ * 節點屬於哪一圈，看它離圓心的距離最接近哪一圈的半徑。
  * 邊只留兩端都畫得出來的、一對節點只留一條；節點大小用畫出來的邊算。
  */
 export function buildHomeGraphMap(dto: GraphDto): HomeGraphMap | null {
   const layout = dto.layout
   if (!layout || !finite(layout.center?.x) || !finite(layout.center?.y) || !Array.isArray(layout.rings)) return null
-  const rings = layout.rings
-    .filter((r) => RING_ORDER.includes(r?.type) && finite(r.r) && r.r > 0)
-    .sort((a, b) => a.r - b.r)
-    .map((r) => ({ type: r.type, r: r.r }))
+  const rings: MapRing[] = []
+  for (const r of layout.rings) {
+    if (!RING_KEYS.includes(r?.key) || !finite(r.r) || r.r <= 0 || rings.some((x) => x.key === r.key)) continue
+    rings.push({ key: r.key, r: r.r })
+  }
+  rings.sort((a, b) => a.r - b.r)
   if (!rings.length) return null
-  const ringTypes = new Set(rings.map((r) => r.type))
 
-  const placed = dto.nodes.filter(
-    (n) => n.active !== false && finite(n.x) && finite(n.y) && ringTypes.has(n.type),
-  )
+  const placed = dto.nodes.filter((n) => n.active !== false && finite(n.x) && finite(n.y))
   if (!placed.length) return null
 
   const ids = new Set(placed.map((n) => n.id))
@@ -120,53 +133,61 @@ export function buildHomeGraphMap(dto: GraphDto): HomeGraphMap | null {
     neighbors.get(e.target)!.add(e.source)
   }
 
-  const ringIndex = new Map(rings.map((r, i) => [r.type, i]))
+  const ringIndex = new Map(rings.map((r, i) => [r.key, i]))
   const nodes: MapNode[] = placed
-    .map((n) => ({
-      id: n.id,
-      type: n.type,
-      label: n.label,
-      subtype: n.subtype ?? null,
-      url: n.url ?? null,
-      dx: (n.x as number) - layout.center.x,
-      dy: (n.y as number) - layout.center.y,
-      degree: neighbors.get(n.id)!.size,
-    }))
+    .map((n) => {
+      const dx = (n.x as number) - layout.center.x
+      const dy = (n.y as number) - layout.center.y
+      const dist = Math.hypot(dx, dy)
+      const ring = rings.reduce((best, r) => (Math.abs(r.r - dist) < Math.abs(best.r - dist) ? r : best), rings[0]!)
+      return {
+        id: n.id,
+        type: n.type,
+        label: n.label,
+        subtype: n.subtype ?? null,
+        url: n.url ?? null,
+        ring: ring.key,
+        dx,
+        dy,
+        degree: neighbors.get(n.id)!.size,
+      }
+    })
     .sort(
       (a, b) =>
-        ringIndex.get(a.type)! - ringIndex.get(b.type)! ||
+        ringIndex.get(a.ring)! - ringIndex.get(b.ring)! ||
         clockwiseFromTop(a.dx, a.dy) - clockwiseFromTop(b.dx, b.dy),
     )
-  return { rings, nodes, edges, neighbors }
+  const extent = Math.max(rings[rings.length - 1]!.r, ...nodes.map((n) => Math.hypot(n.dx, n.dy)))
+  return { rings, extent, nodes, edges, neighbors }
 }
 
 export interface Geometry {
-  /** 正方形圖的邊長（px）；viewBox 就是 0 0 size size，圖裡的單位就是螢幕 px */
+  /** 圖的寬（px）；viewBox 就是 0 0 size height，圖裡的單位就是螢幕 px */
   size: number
+  /** 圖的高（px）：最外圈加上下留白，左右留給名稱的空間不算，所以桌機比寬度矮 */
+  height: number
   /** 每個 pt 換成幾個 px */
   scale: number
   /** 圓心（px） */
   cx: number
   cy: number
-  /** 這個寬度要不要畫節點名稱 */
-  labelsOn: boolean
-  /** 圖最外圈外面留給名稱的寬度（px），不畫名稱時是 0 */
+  /** 圖最外圈外面（左右各）多留給名稱的寬度（px），容器窄時是 0 */
   outerRoom: number
 }
 
 /**
- * 依容器寬度算出怎麼縮放：寬度吃滿、最高 MAX_STAGE_PX，圖是正方形、圓心在正中央。
- * 畫節點名稱時，最外圈外面多留 OUTER_LABEL_ROOM_PX 給名稱。容器寬度 0（還沒量到）回 null。
+ * 依容器寬度算出怎麼縮放：寬度吃滿、最高 MAX_STAGE_PX，圓心在正中央。
+ * 容器夠寬（OUTER_ROOM_MIN_STAGE_PX）時最外圈外面多留 OUTER_LABEL_ROOM_PX 給名稱。
+ * 桌機與手機畫同一張圖，差別只在縮放。容器寬度 0（還沒量到）回 null。
  */
 export function fitGeometry(map: HomeGraphMap, stageWidth: number): Geometry | null {
   if (!(stageWidth > 0)) return null
   const size = Math.min(stageWidth, MAX_STAGE_PX)
-  const labelsOn = stageWidth >= LABELS_MIN_STAGE_PX
-  const outerRoom = labelsOn ? OUTER_LABEL_ROOM_PX : 0
-  const rMax = map.rings[map.rings.length - 1]!.r
-  const scale = (size - 2 * outerRoom - 2 * EDGE_PAD_PX) / (2 * rMax)
+  const outerRoom = stageWidth >= OUTER_ROOM_MIN_STAGE_PX ? OUTER_LABEL_ROOM_PX : 0
+  const scale = (size - 2 * outerRoom - 2 * EDGE_PAD_PX) / (2 * map.extent)
   if (!(scale > 0)) return null
-  return { size, scale, cx: size / 2, cy: size / 2, labelsOn, outerRoom }
+  const height = 2 * map.extent * scale + 2 * EDGE_PAD_PX
+  return { size, height, scale, cx: size / 2, cy: height / 2, outerRoom }
 }
 
 export interface PlacedNode extends MapNode {
@@ -185,119 +206,124 @@ export function placeNodes(map: HomeGraphMap, g: Geometry): PlacedNode[] {
   }))
 }
 
-export interface RingView {
-  type: GraphNodeType
-  /** 螢幕 px */
-  r: number
-  /** 圈名的位置：圈上最空的那一段的正中間 */
-  labelX: number
-  labelY: number
-}
-
-/** 圈名的框（px）：兩個字、13px 字級 */
-const RING_LABEL_W_PX = 2 * RING_LABEL_PX
-const RING_LABEL_H_PX = 16
-/** 圈名離最近的節點邊緣少於這麼多 px 算打平，打平時選離正上方近的 */
-const RING_LABEL_TIE_PX = 1
-
-/**
- * 每一圈的圈名放在圈上離節點最遠的位置：每 1 度試一個角度，量圈名的框（兩個字寬）到這一圈每個節點
- * 圓邊緣的距離，取最近那個節點的距離最大的角度，所以不會壓到節點（只看角度的話，節點在圈上擠成一團的圈
- * 會放不下）。距離打平（差不到 1px）時選離正上方近的，三圈的圈名才會排在差不多的位置。
- * 圈上沒有節點放正上方。
- */
-export function placeRings(map: HomeGraphMap, g: Geometry): RingView[] {
-  const placed = placeNodes(map, g)
-  return map.rings.map((ring) => {
-    const r = ring.r * g.scale
-    const onRing = placed.filter((n) => n.type === ring.type)
-    const at = (deg: number) => {
-      const a = (deg * Math.PI) / 180
-      return { x: g.cx + r * Math.sin(a), y: g.cy - r * Math.cos(a) }
-    }
-    const clearance = (deg: number) => {
-      const p = at(deg)
-      let min = Infinity
-      for (const n of onRing) {
-        // 圓心到框的距離，扣掉節點半徑
-        const dx = Math.max(Math.abs(n.x - p.x) - RING_LABEL_W_PX / 2, 0)
-        const dy = Math.max(Math.abs(n.y - p.y) - RING_LABEL_H_PX / 2, 0)
-        min = Math.min(min, Math.hypot(dx, dy) - n.r)
-      }
-      return min
-    }
-    let bestDeg = 0
-    if (onRing.length) {
-      const scores = Array.from({ length: 360 }, (_, d) => clearance(d))
-      const top = Math.max(...scores)
-      const fromTop = (d: number) => Math.min(d, 360 - d)
-      bestDeg = scores
-        .map((s, d) => ({ s, d }))
-        .filter((x) => x.s >= top - RING_LABEL_TIE_PX)
-        .sort((a, b) => fromTop(a.d) - fromTop(b.d) || a.d - b.d)[0]!.d
-    }
-    const p = at(bestDeg)
-    return { type: ring.type, r, labelX: p.x, labelY: p.y }
-  })
-}
+export type LabelSide = 'right' | 'left' | 'above' | 'below'
 
 export interface PlacedLabel {
   id: string
   text: string
-  /** 名稱的起點（靠節點那一端），螢幕 px */
+  side: LabelSide
+  /** 名稱的錨點（螢幕 px）：右、左放時是靠節點那一端的垂直正中，上、下放時是水平正中 */
   x: number
   y: number
-  /** 文字旋轉的角度（度，-90 到 90）：沿著圓心到節點的方向朝外，左半邊翻 180 度、靠右對齊才不會倒著 */
-  rotate: number
-  anchor: 'start' | 'end'
+  anchor: 'start' | 'middle' | 'end'
+}
+
+interface Box {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+
+/**
+ * 每個節點的名稱放哪一側（跟擺放的優先序無關，只看位置）：
+ * - hub 圈的名稱放圖示下方
+ * - middle、outer 圈朝外：在右半邊的放右邊、在左半邊的放左邊；離正上方、正下方 LABEL_VERTICAL_CAP_DEG 度以內的
+ *   放上方或下方，同一圈同一段裡由左到右一個上一個下交錯（正上方：先上後下；正下方：先下後上），相鄰的名稱才不會疊在一起
+ */
+export function labelSides(nodes: { id: string; ring: GraphLayoutRingKey; dx: number; dy: number }[]): Map<string, LabelSide> {
+  const out = new Map<string, LabelSide>()
+  const nearTop = new Map<GraphLayoutRingKey, typeof nodes>()
+  const nearBottom = new Map<GraphLayoutRingKey, typeof nodes>()
+  for (const n of nodes) {
+    if (n.ring === 'hub') {
+      out.set(n.id, 'below')
+      continue
+    }
+    // 離正上方的角度（0 到 180）
+    const fromTop = (Math.atan2(Math.abs(n.dx), -n.dy) * 180) / Math.PI
+    if (fromTop < LABEL_VERTICAL_CAP_DEG) nearTop.set(n.ring, [...(nearTop.get(n.ring) ?? []), n])
+    else if (fromTop > 180 - LABEL_VERTICAL_CAP_DEG) nearBottom.set(n.ring, [...(nearBottom.get(n.ring) ?? []), n])
+    else out.set(n.id, n.dx > 0 ? 'right' : 'left')
+  }
+  // 同一圈、同一段（正上方或正下方）的節點由左到右一個一個交錯
+  for (const [group, even, odd] of [
+    [nearTop, 'above', 'below'],
+    [nearBottom, 'below', 'above'],
+  ] as const) {
+    for (const list of group.values()) {
+      list
+        .sort((a, b) => a.dx - b.dx || (a.id < b.id ? -1 : 1))
+        .forEach((n, i) => out.set(n.id, i % 2 === 0 ? even : odd))
+    }
+  }
+  return out
 }
 
 /**
- * 節點名稱朝圈外擺：沿著圓心到節點的方向，從節點往外長出去，放在這一圈跟下一圈之間的空隙
- * （最外圈放在最外圈外面留的空間）。長度不夠放的截成「…」；空隙不到 MIN_LABEL_ROOM_PX 的圈不畫名稱。
- * 只畫 visibleIds 裡的節點。
+ * 節點名稱的擺放。名稱放哪一側見 labelSides；名稱撞在一起時照優先序一個一個擺：
+ * 先是 activeIds（滑過或聚焦的節點與它的鄰居，這些一定畫），再是 hub 圈、連結多的，最後是其他；
+ * 後面的名稱只要會跟已經擺好的名稱或別的節點的圖示重疊就不畫。名稱放不進圖的範圍就截短，
+ * 剩不到 MIN_LABEL_ROOM_PX 就不畫。只畫 visibleIds 裡的節點。
  */
 export function placeNodeLabels(opts: {
-  map: HomeGraphMap
-  g: Geometry
   nodes: PlacedNode[]
+  g: Geometry
   visibleIds: Set<string>
+  activeIds?: Set<string>
   measure: (text: string) => number
 }): PlacedLabel[] {
-  const { map, g, nodes, visibleIds, measure } = opts
-  if (!g.labelsOn) return []
-  // 每一圈外面有多少 px 放名稱：到下一圈的距離扣掉兩邊節點最大的半徑與留白
-  const maxNodeR = nodeRadiusPx(NODE_R_MAX_DEGREE)
-  const room = new Map<GraphNodeType, number>()
-  map.rings.forEach((ring, i) => {
-    const next = map.rings[i + 1]
-    room.set(
-      ring.type,
-      next
-        ? (next.r - ring.r) * g.scale - 2 * maxNodeR - 2 * LABEL_GAP_PX
-        : g.outerRoom - LABEL_GAP_PX,
-    )
-  })
+  const { g, visibleIds, measure } = opts
+  const activeIds = opts.activeIds ?? new Set<string>()
+  const nodes = opts.nodes.filter((n) => visibleIds.has(n.id))
+  const sides = labelSides(opts.nodes)
+  const order = [...nodes].sort(
+    (a, b) =>
+      Number(activeIds.has(b.id)) - Number(activeIds.has(a.id)) ||
+      Number(b.ring === 'hub') - Number(a.ring === 'hub') ||
+      b.degree - a.degree ||
+      (a.id < b.id ? -1 : 1),
+  )
+  // 圖示也算障礙：名稱不蓋在別的節點上
+  const discs: (Box & { id: string })[] = nodes.map((n) => ({ id: n.id, x0: n.x - n.r - 1, y0: n.y - n.r - 1, x1: n.x + n.r + 1, y1: n.y + n.r + 1 }))
+  const taken: Box[] = []
   const out: PlacedLabel[] = []
-  for (const n of nodes) {
-    if (!visibleIds.has(n.id)) continue
-    const avail = room.get(n.type) ?? 0
+  for (const n of order) {
+    const side = sides.get(n.id)!
+    // 名稱最寬能有多少 px：不超過 LABEL_MAX_WIDTH_PX，也不超出圖的範圍
+    const toEdge =
+      side === 'right'
+        ? g.size - EDGE_PAD_PX / 2 - (n.x + n.r + LABEL_GAP_X_PX)
+        : side === 'left'
+          ? n.x - n.r - LABEL_GAP_X_PX - EDGE_PAD_PX / 2
+          : 2 * Math.min(n.x, g.size - n.x) - EDGE_PAD_PX
+    const avail = Math.min(LABEL_MAX_WIDTH_PX, toEdge)
     if (avail < MIN_LABEL_ROOM_PX) continue
-    const dist = Math.hypot(n.x - g.cx, n.y - g.cy)
-    if (dist === 0) continue
-    const ux = (n.x - g.cx) / dist
-    const uy = (n.y - g.cy) / dist
-    const start = n.r + LABEL_GAP_PX
-    const left = ux < 0
-    const deg = (Math.atan2(uy, ux) * 180) / Math.PI
-    out.push({
-      id: n.id,
-      text: truncateLabel(n.label, avail, measure),
-      x: n.x + ux * start,
-      y: n.y + uy * start,
-      rotate: left ? (deg > 0 ? deg - 180 : deg + 180) : deg,
-      anchor: left ? 'end' : 'start',
-    })
+    const text = truncateLabel(n.label, avail, measure)
+    const w = measure(text)
+    let x: number
+    let y: number
+    let anchor: PlacedLabel['anchor']
+    let box: Box
+    if (side === 'right' || side === 'left') {
+      anchor = side === 'right' ? 'start' : 'end'
+      x = side === 'right' ? n.x + n.r + LABEL_GAP_X_PX : n.x - n.r - LABEL_GAP_X_PX
+      y = n.y
+      box = { x0: side === 'right' ? x : x - w, y0: y - LABEL_H_PX / 2, x1: side === 'right' ? x + w : x, y1: y + LABEL_H_PX / 2 }
+    } else {
+      anchor = 'middle'
+      x = n.x
+      y = side === 'above' ? n.y - n.r - LABEL_GAP_Y_PX - LABEL_H_PX / 2 : n.y + n.r + LABEL_GAP_Y_PX + LABEL_H_PX / 2
+      box = { x0: x - w / 2, y0: y - LABEL_H_PX / 2, x1: x + w / 2, y1: y + LABEL_H_PX / 2 }
+    }
+    // 上、下放時垂直方向也要放得進圖
+    if (box.y0 < 0 || box.y1 > g.height) continue
+    const padded = { x0: box.x0 - LABEL_PAD_X_PX, y0: box.y0, x1: box.x1 + LABEL_PAD_X_PX, y1: box.y1 }
+    const forced = activeIds.has(n.id)
+    if (!forced && (taken.some((t) => overlaps(padded, t)) || discs.some((d) => d.id !== n.id && overlaps(padded, d)))) continue
+    taken.push(padded)
+    out.push({ id: n.id, text, side, x, y, anchor })
   }
   return out
 }

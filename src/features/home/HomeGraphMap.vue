@@ -4,23 +4,23 @@ import { RouterLink } from 'vue-router'
 import type { GraphPathDto } from '@/api/graph'
 import { graphNodeLink } from '@/components/graphNodeLink'
 import { measureLabelWidth } from '@/features/articles/mindmap/measureLabel'
-import { TYPE_LABEL, nodeKindLabel } from '@/features/graph/graphTypes'
+import GraphLegendDots from '@/features/graph/GraphLegendDots.vue'
+import { nodeKindLabel } from '@/features/graph/graphTypes'
 import {
   HIT_RADIUS_PX,
   LABEL_PX,
-  RING_LABEL_PX,
   fitGeometry,
   placeNodeLabels,
   placeNodes,
-  placeRings,
   routeHighlight,
   selectionScope,
   type HomeGraphMap,
 } from './homeGraphMap'
 
-// 首頁網路圖：同心圓，只能看。後端排好的座標畫成 SVG，三圈由內到外是實作、技術、文件，
-// 每一圈標上類別名稱；沒有縮放平移、沒有外框、沒有圖例、沒有控制項。桌機與手機畫同一張，
-// 容器寬度決定縮放（圖裡的單位就是螢幕 px），寬度夠才畫節點名稱，窄的時候只留圈名。
+// 首頁網路圖：同心圓，只能看。後端排好的座標畫成 SVG，圈是依連結數分的（連結最多的在中心），
+// 圈上不標名字、淡淡的線只是位置的參考；節點是什麼類別只靠顏色分，圖下面一行說明顏色。
+// 沒有縮放平移、沒有外框、沒有控制項。桌機與手機畫同一張，容器寬度決定縮放（圖裡的單位就是螢幕 px）；
+// 節點名稱照優先序一個一個擺，擺不下的不畫（手機上畫得少，點節點看名稱）。
 // 互動只有一種：點（或鍵盤按 Enter／空白）一個節點，圖下面一行寫出它的名稱與連結，圖上只留它、
 // 它的鄰居與碰到它的線，其他整個拿掉（不是淡化，也沒有動畫）；再點一次、點空白處或按 Esc 回到完整的圖。
 // 沒有選取時，路線卡目前那一條在圖上亮起。節點之間用方向鍵走訪，Tab 只停在一個節點上。
@@ -54,7 +54,8 @@ onUnmounted(() => {
 
 const geo = computed(() => fitGeometry(props.map, stageWidth.value))
 const allNodes = computed(() => (geo.value ? placeNodes(props.map, geo.value) : []))
-const rings = computed(() => (geo.value ? placeRings(props.map, geo.value) : []))
+// 圈只是位置的參考線：半徑換成螢幕 px
+const orbits = computed(() => (geo.value ? props.map.rings.map((r) => ({ key: r.key, r: r.r * geo.value!.scale })) : []))
 const byId = computed(() => new Map(allNodes.value.map((n) => [n.id, n])))
 
 // 選取：點到的節點 id。沒選取＝完整的圖
@@ -72,13 +73,22 @@ const visibleIds = computed(() => new Set(visibleNodes.value.map((n) => n.id)))
 const routeLit = computed(() => routeHighlight(props.route, props.map))
 const showRoute = computed(() => !selectedId.value && !!routeLit.value)
 
+// 名稱優先序的第一順位：選取的、滑過的、鍵盤聚焦的節點與它的鄰居（都沒有就是空的）
+const hoverId = ref<string | null>(null)
+const focusId = ref<string | null>(null)
+const activeIds = computed(() => {
+  const id = selectedId.value ?? hoverId.value ?? focusId.value
+  const nb = id ? props.map.neighbors.get(id) : null
+  return id && nb ? new Set([id, ...nb]) : new Set<string>()
+})
+
 const labels = computed(() =>
   geo.value
     ? placeNodeLabels({
-        map: props.map,
-        g: geo.value,
         nodes: allNodes.value,
+        g: geo.value,
         visibleIds: visibleIds.value,
+        activeIds: activeIds.value,
         measure: (text) => measureLabelWidth(text, { size: LABEL_PX, weight: 400, serif: false }),
       })
     : [],
@@ -168,14 +178,14 @@ const edgePos = (source: string, target: string) => {
         v-if="geo"
         class="home-graph block flex-none"
         xmlns="http://www.w3.org/2000/svg"
-        :viewBox="`0 0 ${geo.size} ${geo.size}`"
+        :viewBox="`0 0 ${geo.size} ${geo.height}`"
         :width="geo.size"
-        :height="geo.size"
+        :height="geo.height"
         role="group"
         :aria-label="`${label}：節點與直接關係`"
       >
         <g aria-hidden="true">
-          <circle v-for="r in rings" :key="r.type" class="orbit" :cx="geo.cx" :cy="geo.cy" :r="r.r" />
+          <circle v-for="o in orbits" :key="o.key" class="orbit" :cx="geo.cx" :cy="geo.cy" :r="o.r" />
         </g>
         <g aria-hidden="true">
           <line
@@ -185,11 +195,6 @@ const edgePos = (source: string, target: string) => {
             :class="{ 'is-hot': selectedId ? true : showRoute && routeLit?.edges.has(e.key) }"
             v-bind="edgePos(e.source, e.target)"
           />
-        </g>
-        <g aria-hidden="true">
-          <text v-for="r in rings" :key="r.type" class="ring-label" :x="r.labelX" :y="r.labelY" :font-size="RING_LABEL_PX">{{
-            TYPE_LABEL[r.type]
-          }}</text>
         </g>
         <g>
           <g
@@ -202,7 +207,10 @@ const edgePos = (source: string, target: string) => {
             :aria-label="nodeAria(n.id)"
             :aria-pressed="n.id === selectedId ? 'true' : 'false'"
             :data-node-id="n.id"
-            @focus="lastFocusId = n.id"
+            @focus="((lastFocusId = n.id), (focusId = n.id))"
+            @blur="focusId = null"
+            @mouseenter="hoverId = n.id"
+            @mouseleave="hoverId = null"
             @click.stop="toggle(n.id)"
             @keydown="onNodeKeydown($event, n.id)"
           >
@@ -216,7 +224,9 @@ const edgePos = (source: string, target: string) => {
             v-for="l in labels"
             :key="l.id"
             class="node-label"
-            :transform="`translate(${l.x} ${l.y}) rotate(${l.rotate})`"
+            :data-label-for="l.id"
+            :x="l.x"
+            :y="l.y"
             :text-anchor="l.anchor"
             :font-size="LABEL_PX"
             dominant-baseline="central"
@@ -225,6 +235,12 @@ const edgePos = (source: string, target: string) => {
         </g>
       </svg>
     </div>
+
+    <!-- 顏色說明：節點是什麼類別只靠顏色分，用跟節點同一份的色點 -->
+    <p class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-(--text-ink-muted)">
+      <span>節點顏色代表類別</span>
+      <GraphLegendDots />
+    </p>
 
     <!-- 讀出列：選取的節點的名稱與連結，固定放在圖下面、固定高度，內容變化不推動版面 -->
     <p
@@ -303,7 +319,6 @@ const edgePos = (source: string, target: string) => {
 .node:focus-visible .focus-ring {
   display: block;
 }
-.ring-label,
 .node-label {
   font-family: var(--font-sans);
   paint-order: stroke;
@@ -312,13 +327,6 @@ const edgePos = (source: string, target: string) => {
   stroke-linejoin: round;
   pointer-events: none;
   user-select: none;
-}
-.ring-label {
-  fill: var(--text-ink-muted);
-  text-anchor: middle;
-  dominant-baseline: central;
-}
-.node-label {
   fill: var(--text-ink-main);
 }
 </style>

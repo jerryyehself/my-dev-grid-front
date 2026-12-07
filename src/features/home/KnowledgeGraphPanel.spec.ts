@@ -47,9 +47,9 @@ const withLayout = (): GraphDto => ({
     height: 640,
     center: { x: CX, y: CY },
     rings: [
-      { type: 'implementation', r: 100 },
-      { type: 'technique', r: 200 },
-      { type: 'documentation', r: 300 },
+      { key: 'hub', r: 100 },
+      { key: 'middle', r: 200 },
+      { key: 'outer', r: 300 },
     ],
   },
 })
@@ -88,35 +88,50 @@ afterEach(() => {
 })
 
 describe('首頁網路圖：同心圓、只能看', () => {
-  it('它應該用同一張圖畫手機寬度（390px）：三圈、三個圈名、畫得出來的節點與邊', async () => {
+  it('它應該用同一張圖畫手機寬度（390px）：三圈、沒有圈名、畫得出來的節點與邊', async () => {
     const { wrapper } = await mountPanel(withLayout())
 
-    expect(wrapper.find('svg').attributes('viewBox')).toBe('0 0 390 390')
+    expect(wrapper.find('svg').attributes('viewBox')).toMatch(/^0 0 390 (390|389\.\d+|390\.\d+)$/)
     expect(wrapper.findAll('.orbit')).toHaveLength(3)
-    expect(wrapper.findAll('.ring-label').map((t) => t.text())).toEqual(['實作', '技術', '文件'])
+    // 圈上不標名字，圖裡的文字只有節點名稱
+    expect(wrapper.findAll('.ring-label')).toHaveLength(0)
+    expect(wrapper.findAll('svg text').every((t) => t.classes().includes('node-label'))).toBe(true)
     expect(wrapper.findAll('.node')).toHaveLength(NODE_COUNT)
     expect(wrapper.findAll('.edge')).toHaveLength(5)
-    // 手機寬度不畫節點名稱
-    expect(wrapper.findAll('.node-label')).toHaveLength(0)
+    // 手機寬度也畫節點名稱（照優先序擺，擺不下的不畫），不是只在桌機
+    expect(wrapper.findAll('.node-label').length).toBeGreaterThan(0)
   })
 
   it('它應該在桌機寬度畫朝外的節點名稱，viewBox 跟著容器寬度（最高 800）', async () => {
     setWidth(1120)
     const { wrapper } = await mountPanel(withLayout())
 
-    expect(wrapper.find('svg').attributes('viewBox')).toBe('0 0 800 800')
+    expect(wrapper.find('svg').attributes('viewBox')).toMatch(/^0 0 800 \d+(\.\d+)?$/)
     expect(wrapper.findAll('.node-label')).toHaveLength(NODE_COUNT)
   })
 
-  it('它應該沒有圖例、縮放控制、顯示設定、閱讀方式面板與外框', async () => {
+  it('它應該圖下面只有一行顏色說明：色點用節點的顏色、類別名稱照圖例', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    const legend = wrapper.findAll('p').find((p) => p.text().includes('節點顏色代表類別'))!
+    expect(legend.text().replace(/\s+/g, '')).toBe('節點顏色代表類別文件技術實作')
+    expect(legend.findAll('span[style]').map((d) => d.attributes('style'))).toEqual([
+      expect.stringContaining('var(--node-doc)'),
+      expect.stringContaining('var(--node-tech)'),
+      expect.stringContaining('var(--node-impl)'),
+    ])
+    // 節點的顏色用同一份 token，只靠顏色分類別
+    expect(wrapper.find('.disc-documentation').exists()).toBe(true)
+  })
+
+  it('它應該沒有縮放控制、顯示設定、閱讀方式面板、彈窗與外框', async () => {
     setWidth(1120)
     const { wrapper } = await mountPanel(withLayout())
 
     expect(wrapper.find('button').exists()).toBe(false)
     expect(wrapper.find('canvas').exists()).toBe(false)
     expect(wrapper.text()).not.toMatch(/顯示設定|間接關聯|新收錄|縮放|\?/)
-    // 圖本身沒有框、底色、陰影
-    expect(wrapper.html()).not.toMatch(/border|shadow|rounded/)
+    // 圖本身沒有框、底色、陰影（顏色說明的色點是圓的，不算在圖裡）
+    expect(wrapper.find('svg').html()).not.toMatch(/border|shadow|rounded/)
   })
 
   it('它應該沒有座標的引用文件不畫', async () => {
@@ -181,9 +196,9 @@ describe('首頁網路圖：點節點', () => {
     ])
     expect(wrapper.findAll('.edge')).toHaveLength(2)
     expect(wrapper.find('.node.is-selected').attributes('data-node-id')).toBe('documentation-3')
-    // 圈與圈名都還在
+    // 圈還在，仍然沒有圈名
     expect(wrapper.findAll('.orbit')).toHaveLength(3)
-    expect(wrapper.findAll('.ring-label')).toHaveLength(3)
+    expect(wrapper.findAll('.ring-label')).toHaveLength(0)
   })
 
   it('它應該把沒關聯的節點拿掉，不是淡化：沒有 opacity 的樣式或 class', async () => {
@@ -250,6 +265,24 @@ describe('首頁網路圖：點節點', () => {
     const { wrapper } = await mountPanel(withLayout())
     await click(wrapper, 'documentation-3')
     expect(wrapper.findAll('.node-label')).toHaveLength(3)
+  })
+
+  it('它應該滑過或聚焦的節點一定有名稱，離開後回到原本擺好的名稱', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    const labelCount = () => wrapper.findAll('.node-label').length
+    const before = labelCount()
+    for (const id of ['implementation-1', 'technique-2', 'documentation-4']) {
+      const n = wrapper.find(`[data-node-id="${id}"]`)
+      await n.trigger('mouseenter')
+      expect(wrapper.find(`[data-label-for="${id}"]`).exists()).toBe(true)
+      await n.trigger('mouseleave')
+      await n.trigger('focus')
+      expect(wrapper.find(`[data-label-for="${id}"]`).exists()).toBe(true)
+      await n.trigger('blur')
+    }
+    expect(labelCount()).toBe(before)
+    // 滑過不改選取、不出現讀出列
+    expect(readout(wrapper)).toBe('')
   })
 
   it('它應該移掉元件後不再聽 Esc', async () => {

@@ -40,9 +40,9 @@ const withLayout = (dto: GraphDto): GraphDto => {
       height: 640,
       center: { x: 500, y: 500 },
       rings: [
-        { type: 'implementation', r: 100 },
-        { type: 'technique', r: 200 },
-        { type: 'documentation', r: 300 },
+        { key: 'hub', r: 100 },
+        { key: 'middle', r: 200 },
+        { key: 'outer', r: 300 },
       ],
     },
   }
