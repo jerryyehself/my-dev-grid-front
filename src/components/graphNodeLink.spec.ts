@@ -30,7 +30,7 @@ describe('graphNodeLink', () => {
     expect(graphNodeLink({ id: 'implementation-12', domainType: 'implementation' })).toEqual({
       kind: 'internal',
       to: { path: '/projects', query: { implementation: '12' } },
-      text: '看這個專案 →',
+      text: '看這個實作 →',
     })
   })
 

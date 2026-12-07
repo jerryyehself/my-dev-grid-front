@@ -63,7 +63,7 @@ describe('ProjectsFilterGroup', () => {
 
       expect(vue!.attributes('aria-pressed')).toBe('true')
       expect(nuxt!.attributes('aria-pressed')).toBe('false')
-      expect(vue!.attributes('aria-label')).toBe('Vue，7 個專案')
+      expect(vue!.attributes('aria-label')).toBe('Vue，7 個實作')
     })
   })
 

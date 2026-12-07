@@ -1,12 +1,17 @@
 <template>
-  <BaseLoadingBlock v-if="!ready && !loadError" height="320px">{{ LOADING_TEXT }}</BaseLoadingBlock>
-  <div v-else-if="loadError || !article" class="flex flex-col items-start gap-4">
+  <BaseLoadingBlock v-if="!ready && loadError === null && !notFound" height="320px">{{ LOADING_TEXT }}</BaseLoadingBlock>
+  <!-- 伺服器出錯或連不上（沒有同 id 的示範文章可頂替）：說載入失敗、給重新載入，不要說成「找不到這篇文章」 -->
+  <div v-else-if="loadError !== null" class="flex flex-col items-start gap-4">
+    <LoadFailedNotice variant="panel" title="這篇文章暫時載不到" :message="loadError" :retry="load" />
+    <BackToArticlesLink class="inline-flex" />
+  </div>
+  <div v-else-if="notFound || !article" class="flex flex-col items-start gap-4">
     <BaseLoadingBlock height="320px" tone="error">找不到這篇文章。</BaseLoadingBlock>
     <BackToArticlesLink class="inline-flex" />
   </div>
 
   <div v-else class="w-full">
-    <LoadFailedNotice v-if="fallbackError" :message="fallbackError" class="mb-4" />
+    <LoadFailedNotice v-if="fallbackError !== null" title="這篇文章暫時載不到" :message="fallbackError" :retry="load" class="mb-4" />
 
     <div class="flex items-center justify-between gap-4 mb-7">
       <BackToArticlesLink class="inline-flex" />
@@ -179,6 +184,7 @@ import {
   sortArticlesByDateDesc,
   type ArticleDto,
 } from '@/api/articles'
+import { ApiHttpError, describeLoadError } from '@/api/client'
 import AuthOnly from '@/components/AuthOnly.vue'
 import { adjacentArticles } from './adjacentArticles'
 import ArticleRelatedProjects from './ArticleRelatedProjects.vue'
@@ -202,17 +208,21 @@ const articleId = computed(() => Number(route.params.id))
 const article = ref<ArticleDto | null>(null)
 const publishedList = ref<ArticleDto[]>([])
 const ready = ref(false)
-const loadError = ref(false)
+// 載入失敗的技術細節（null＝沒失敗）；404（文章真的不存在）另外記在 notFound，兩種畫面不同
+const loadError = ref<string | null>(null)
+const notFound = ref(false)
 const fallbackError = ref<string | null>(null)
 
 async function load() {
   ready.value = false
-  loadError.value = false
+  loadError.value = null
+  notFound.value = false
   article.value = null
   try {
     // fetchArticleOrDemo()/fetchArticlesOrDemo()：正常打真的 API，載入失敗才退回填充
     // 內容——見 api/articles.ts 的說明。404（文章真的不存在）跟填充內容裡不存在的 id 一樣
-    // 會被 fetchArticleOrDemo 丟出來，走進下面的 catch 顯示找不到，不會生一篇假的。
+    // 會被 fetchArticleOrDemo 丟出來，走進下面的 catch：404 顯示找不到，其他（5xx、斷線，而且
+    // 示範資料裡也沒有這個 id）顯示載入失敗，不會生一篇假的。
     const [{ article: a, loadError: articleError }, { articles: all, loadError: listError }] = await Promise.all([
       fetchArticleOrDemo(articleId.value),
       fetchArticlesOrDemo(),
@@ -222,8 +232,9 @@ async function load() {
     publishedList.value = sortArticlesByDateDesc(all.filter((item) => item.status === 1))
     fallbackError.value = articleError ?? listError
     ready.value = true
-  } catch {
-    loadError.value = true
+  } catch (e) {
+    if (e instanceof ApiHttpError && e.status === 404) notFound.value = true
+    else loadError.value = describeLoadError(e)
   }
 }
 watch(articleId, load, { immediate: true })

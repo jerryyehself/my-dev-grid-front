@@ -58,18 +58,11 @@ describe('ProjectsMobileLayout', () => {
   })
 
   describe('空狀態', () => {
-    it('它應該在整體沒有專案時說「目前沒有可顯示的專案」', () => {
-      const text = render({ projects: [], totalCount: 0, selected: undefined }).text()
+    it('它應該在整體沒有專案時用面板明寫 0', () => {
+      const wrapper = render({ projects: [], totalCount: 0, selected: undefined })
 
-      expect(text).toContain('目前沒有可顯示的專案。')
-      expect(text).not.toContain('沒有符合篩選條件')
-    })
-
-    it('它應該在篩選後沒有專案、但整體有專案時說「沒有符合篩選條件的專案」', () => {
-      const text = render({ projects: [], totalCount: 3, selected: undefined }).text()
-
-      expect(text).toContain('沒有符合篩選條件的專案。')
-      expect(text).not.toContain('目前沒有可顯示')
+      expect(wrapper.get('[data-test="empty-count"]').text()).toBe('0')
+      expect(wrapper.text()).toContain('目前沒有可顯示的實作。')
     })
   })
 

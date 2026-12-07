@@ -87,25 +87,22 @@ describe('ProjectsListPanel', () => {
   })
 
   describe('空狀態', () => {
-    it('它應該在整體沒有專案時說「目前沒有可顯示的專案」', () => {
+    it('它應該在整體沒有專案時用面板明寫 0', () => {
       const wrapper = render({ projects: [], totalCount: 0 })
 
-      expect(wrapper.text()).toContain('目前沒有可顯示的專案。')
-      expect(wrapper.text()).not.toContain('沒有符合篩選條件')
+      expect(wrapper.get('[data-test="empty-count"]').text()).toBe('0')
+      expect(wrapper.text()).toContain('已收錄的實作')
+      expect(wrapper.text()).toContain('目前沒有可顯示的實作。')
+      expect(wrapper.text()).not.toContain('專案')
       expect(wrapper.find('h3').exists()).toBe(false)
-    })
-
-    it('它應該在篩選後沒有專案、但整體有專案時說「沒有符合篩選條件的專案」', () => {
-      const wrapper = render({ projects: [], totalCount: 3, hasSelection: true })
-
-      expect(wrapper.text()).toContain('沒有符合篩選條件的專案。')
-      expect(wrapper.text()).not.toContain('目前沒有可顯示')
+      // 空不是錯誤：沒有 alert、沒有驚嘆號
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('!')
     })
 
     it('它應該在有專案時不顯示空狀態文字', () => {
       const wrapper = render()
 
-      expect(wrapper.text()).not.toContain('沒有符合篩選條件')
       expect(wrapper.text()).not.toContain('目前沒有可顯示')
       expect(wrapper.text()).toContain('1 筆｜依開始日期')
     })

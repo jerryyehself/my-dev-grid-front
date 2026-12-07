@@ -126,16 +126,26 @@ async function readErrorBody(res: Response): Promise<ApiErrorBody | null> {
 }
 
 /**
- * 「載入失敗、改用示範資料」那一行錯誤訊息的內容。這行是給站主看的，所以直接講實際出了什麼事
- * （2026-10-02 站主指定，copy-language 的訪客用語規則不適用）：HTTP 錯誤寫出請求方法、路徑跟狀態碼，
- * 其他（網路層 fetch 失敗等）寫出錯誤本身的 message。
+ * 載入失敗提示框（LoadFailedNotice）裡那行小字的內容，用白話講出了什麼事，不帶 API 路徑與請求方法
+ * （2026-12-02 起；以前寫成 `GET /scopes · HTTP 500`）。有 HTTP 狀態碼的保留數字：
+ * 404 是「找不到資料」、5xx 是「伺服器錯誤」、408／504 是「回應逾時」、其他 4xx 是「請求失敗」
+ * （GET 的 ApiHttpError 與非 GET 的 ApiRequestError 都帶 `status`）；
+ * 網路層 fetch 失敗（TypeError）是「連不上網路」；
+ * 其他錯誤（後端回的資料不合預期、登入失效、換發失敗等內部丟的 Error）回空字串：沒有白話的細節可講，
+ * 也不把它的 message 原樣顯示給訪客——那些是給開發者讀的句子（例如「找不到 post（0030）分類」）。
+ * 空字串不是「沒有失敗」：呼叫端要用 `!== null` 判斷有沒有失敗，LoadFailedNotice 遇到空字串只是不畫細節那一行。
+ * 白話標題與「以下是示範資料」由元件負責。
  */
 export function describeLoadError(e: unknown): string {
-  if (e instanceof ApiHttpError) {
-    return `資料載入失敗：${e.method} ${e.path} 回傳 HTTP ${e.status}，下面先放示範資料。`
+  if (e instanceof ApiHttpError || e instanceof ApiRequestError) {
+    const { status } = e
+    if (status === 408 || status === 504) return `回應逾時（${status}）`
+    if (status === 404) return `找不到資料（${status}）`
+    if (status >= 500) return `伺服器錯誤（${status}）`
+    return `請求失敗（${status}）`
   }
-  const message = e instanceof Error ? e.message : String(e)
-  return `資料載入失敗：連不上後端 API（${message}），下面先放示範資料。`
+  if (e instanceof TypeError) return '連不上網路'
+  return ''
 }
 
 /**
@@ -337,7 +347,7 @@ export function apiPut<T>(path: string, body: unknown): Promise<T> {
 export async function apiDelete<T>(path: string): Promise<T> {
   const res = await authorizedFetch(path, { method: 'DELETE' })
   if (!res.ok) {
-    throw new Error(`API 請求失敗（${res.status}）：DELETE ${path}`)
+    throw new ApiRequestError(res.status, path, 'DELETE', await readErrorBody(res))
   }
   return res.json() as Promise<T>
 }

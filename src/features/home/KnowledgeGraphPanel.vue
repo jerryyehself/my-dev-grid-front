@@ -24,7 +24,7 @@ const map = computed(() => (props.dto ? buildHomeGraphMap(props.dto) : null))
 
 <template>
   <section class="w-full">
-    <LoadFailedNotice v-if="!loading && loadError" :message="loadError" class="mb-2" />
+    <LoadFailedNotice v-if="!loading && loadError !== null" :message="loadError" class="mb-2" />
 
     <BaseLoadingBlock v-if="loading" height="460px">{{ LOADING_GRAPH_TEXT }}</BaseLoadingBlock>
 

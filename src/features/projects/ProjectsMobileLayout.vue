@@ -5,7 +5,8 @@ import type { Project } from '@/api/projects'
 import { techniqueLabel } from '@/api/techniqueLabel'
 import { useListReflow } from '@/composables/useListReflow'
 import { orderedTechniques, type ProjectsFilterGroupData } from './useProjectsFilter'
-import { PROJECTS_EMPTY_TEXT, PROJECTS_NO_MATCH_TEXT } from '@/copy/common'
+import BaseEmptyPanel from '@/components/BaseEmptyPanel.vue'
+import { PROJECTS_EMPTY_HINT, PROJECTS_EMPTY_LABEL } from '@/copy/common'
 
 // 手機版版面：2026-11 桌機版重做之後，手機版維持原本的樣子（篩選面板收合、清單與詳情上下堆疊），
 // 之後會另外檢視重做，到時整個檔案換掉。跟舊版的差別只有一個：PROJ-YYYY-NN 顯示編號沒有了
@@ -86,7 +87,7 @@ defineExpose({
                 : 'border-(--border-shelf) text-(--text-ink-body) hover:border-(--text-accent)/40'
             "
             :aria-pressed="tag.selected"
-            :aria-label="`${tag.label}，${tag.count} 個專案`"
+            :aria-label="`${tag.label}，${tag.count} 個實作`"
             @click="emit('toggleTag', tag.label)"
           >
             {{ tag.label }}
@@ -110,12 +111,11 @@ defineExpose({
     </div>
 
     <p v-if="projects.length > 0" class="m-0 mb-2 text-left text-(length:--type-label-size) leading-(--type-label-leading) text-(--text-ink-muted)" aria-live="polite">
-      <template v-if="selectedTags.size > 0">{{ projects.length }} / {{ totalCount }} 個專案符合篩選，</template>
-      <template v-else>{{ totalCount }} 個專案，</template>由新到舊排列
+      <template v-if="selectedTags.size > 0">{{ projects.length }} / {{ totalCount }} 個實作符合篩選，</template>
+      <template v-else>{{ totalCount }} 個實作，</template>由新到舊排列
     </p>
-    <div v-if="projects.length === 0" class="py-16 text-center text-sm text-(--text-ink-muted)">
-      {{ totalCount === 0 ? PROJECTS_EMPTY_TEXT : PROJECTS_NO_MATCH_TEXT }}
-    </div>
+    <!-- 篩選是 OR、選項只列有實作用到的技術，篩選後不會是零筆，所以只有「整體沒有實作」一種空狀態 -->
+    <BaseEmptyPanel v-if="projects.length === 0" :label="PROJECTS_EMPTY_LABEL" :hint="PROJECTS_EMPTY_HINT" />
 
     <div v-else class="grid grid-cols-1 overflow-hidden rounded-xl border border-(--border-shelf) bg-(--bg-paper-light)">
       <!-- 高度刻意切在第四筆的一半（262px，每筆約 75px），露出半筆讓人看得出盒子可以往下捲；
