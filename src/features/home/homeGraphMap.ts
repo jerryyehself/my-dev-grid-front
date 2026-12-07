@@ -194,31 +194,50 @@ export interface RingView {
   labelY: number
 }
 
+/** 圈名的框（px）：兩個字、13px 字級 */
+const RING_LABEL_W_PX = 2 * RING_LABEL_PX
+const RING_LABEL_H_PX = 16
+/** 圈名離最近的節點邊緣少於這麼多 px 算打平，打平時選離正上方近的 */
+const RING_LABEL_TIE_PX = 1
+
 /**
- * 每一圈的圈名放在這一圈上相鄰兩個節點隔得最開的那一段正中間，才不會壓到節點。
- * 圈上只有一個節點就放在它的正對面，沒有節點放正上方。
+ * 每一圈的圈名放在圈上離節點最遠的位置：每 1 度試一個角度，量圈名的框（兩個字寬）到這一圈每個節點
+ * 圓邊緣的距離，取最近那個節點的距離最大的角度，所以不會壓到節點（只看角度的話，節點在圈上擠成一團的圈
+ * 會放不下）。距離打平（差不到 1px）時選離正上方近的，三圈的圈名才會排在差不多的位置。
+ * 圈上沒有節點放正上方。
  */
 export function placeRings(map: HomeGraphMap, g: Geometry): RingView[] {
+  const placed = placeNodes(map, g)
   return map.rings.map((ring) => {
     const r = ring.r * g.scale
-    const angles = map.nodes
-      .filter((n) => n.type === ring.type)
-      .map((n) => clockwiseFromTop(n.dx, n.dy))
-      .sort((a, b) => a - b)
-    let mid = 0
-    if (angles.length === 1) {
-      mid = (angles[0]! + Math.PI) % (2 * Math.PI)
-    } else if (angles.length > 1) {
-      let best = -1
-      angles.forEach((a, i) => {
-        const next = i + 1 < angles.length ? angles[i + 1]! : angles[0]! + 2 * Math.PI
-        if (next - a > best) {
-          best = next - a
-          mid = (a + best / 2) % (2 * Math.PI)
-        }
-      })
+    const onRing = placed.filter((n) => n.type === ring.type)
+    const at = (deg: number) => {
+      const a = (deg * Math.PI) / 180
+      return { x: g.cx + r * Math.sin(a), y: g.cy - r * Math.cos(a) }
     }
-    return { type: ring.type, r, labelX: g.cx + r * Math.sin(mid), labelY: g.cy - r * Math.cos(mid) }
+    const clearance = (deg: number) => {
+      const p = at(deg)
+      let min = Infinity
+      for (const n of onRing) {
+        // 圓心到框的距離，扣掉節點半徑
+        const dx = Math.max(Math.abs(n.x - p.x) - RING_LABEL_W_PX / 2, 0)
+        const dy = Math.max(Math.abs(n.y - p.y) - RING_LABEL_H_PX / 2, 0)
+        min = Math.min(min, Math.hypot(dx, dy) - n.r)
+      }
+      return min
+    }
+    let bestDeg = 0
+    if (onRing.length) {
+      const scores = Array.from({ length: 360 }, (_, d) => clearance(d))
+      const top = Math.max(...scores)
+      const fromTop = (d: number) => Math.min(d, 360 - d)
+      bestDeg = scores
+        .map((s, d) => ({ s, d }))
+        .filter((x) => x.s >= top - RING_LABEL_TIE_PX)
+        .sort((a, b) => fromTop(a.d) - fromTop(b.d) || a.d - b.d)[0]!.d
+    }
+    const p = at(bestDeg)
+    return { type: ring.type, r, labelX: p.x, labelY: p.y }
   })
 }
 
