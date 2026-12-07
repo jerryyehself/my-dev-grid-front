@@ -52,7 +52,5 @@ const gradient = `linear-gradient(to right, ${VIRIDIS_STOPS.join(', ')})`
       ><span class="w-5 h-0 border-t-2 border-dashed border-(--accent-secondary)"></span
       >間接關聯</span
     >
-    <!-- 呼叫端自己的圖例項目（首頁桌機版的「近 30 天新收錄」），排在最後；/graph 沒有傳 -->
-    <slot />
   </div>
 </template>

@@ -10,12 +10,6 @@ import type { GraphDto, GraphNodeType, GraphPathDto } from '@/api/graph'
 import type { GraphPocSelection } from './graphPocData'
 import { useTheme } from '@/composables/useTheme'
 import {
-  NODE_DIM_ALPHA,
-  NODE_FOCUS_OUTLINE_WIDTH,
-  NODE_OUTLINE_DARK,
-  NODE_OUTLINE_LIGHT,
-  NODE_OUTLINE_WIDTH,
-  NODE_PATH_OUTLINE_WIDTH,
   aboutLinkCanvasMode,
   aboutMarkerStyle,
   directLinkStyle,
@@ -703,7 +697,7 @@ async function boot() {
       ctx.save()
       // hover 到別的節點時，跟它沒有直接關聯的節點淡化（globalAlpha 統一蓋掉
       // 底下所有畫法，不用個別改 fillStyle/strokeStyle 的透明度）。
-      ctx.globalAlpha = dim ? NODE_DIM_ALPHA : 1
+      ctx.globalAlpha = dim ? 0.22 : 1
       ctx.save()
       ctx.shadowColor = css('--node-shadow')
       ctx.shadowBlur = 7
@@ -716,16 +710,12 @@ async function boot() {
       ctx.beginPath()
       ctx.arc(x, y, r, 0, 2 * Math.PI)
       const focused = pathNodeIds ? pathNodeIds.has(n.id) : n.id === focusId()
-      ctx.lineWidth = focused
-        ? pathNodeIds
-          ? NODE_PATH_OUTLINE_WIDTH
-          : NODE_FOCUS_OUTLINE_WIDTH
-        : NODE_OUTLINE_WIDTH
+      ctx.lineWidth = focused ? (pathNodeIds ? 2.5 : 2) : 1
       ctx.strokeStyle = focused
         ? css('--text-accent')
         : isDark()
-          ? NODE_OUTLINE_DARK
-          : NODE_OUTLINE_LIGHT
+          ? 'rgba(255,255,255,0.16)'
+          : 'rgba(255,255,255,0.38)'
       ctx.stroke()
       // 雷達跳動：只有目前真的被 hover 的節點才畫，兩圈相位錯開半個週期。
       if (n.id === hoveredNodeId && hoverPingStartTime != null) {

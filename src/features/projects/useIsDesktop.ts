@@ -1,7 +1,7 @@
 import { onScopeDispose, ref, type Ref } from 'vue'
 
-// Tailwind 的 md 斷點。桌機版跟手機版的版面差太多、不是同一份 DOM 換幾個 class 能解決時，用這個決定畫哪一棵樹。
-// 用到的地方：專案頁（桌機左欄列表＋右欄詳情、手機上下堆疊）、首頁網路圖（桌機畫後端座標的 SVG、手機畫力導向畫布）。
+// Tailwind 的 md 斷點。專案頁桌機版（左欄列表＋右欄詳情）跟手機版（上下堆疊）的版面差太多，
+// 不是同一份 DOM 換幾個 class 能解決的，所以用這個決定畫哪一棵樹。
 const DESKTOP_QUERY = '(min-width: 768px)'
 
 /**
