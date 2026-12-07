@@ -291,9 +291,11 @@ describe('labelSides：名稱放哪一側', () => {
     return { id, ring, dx: p.x - CX, dy: p.y - CY }
   }
 
-  it('它應該把 hub 圈的名稱放在圖示下方，不管在圈上哪個角度', () => {
-    const s = labelSides([n('a', 'hub', 0), n('b', 'hub', 90), n('c', 'hub', 200)])
-    expect([...s.values()]).toEqual(['below', 'below', 'below'])
+  it('它應該讓 hub 圈跟其他圈一樣朝外，不放圖示下方：右半邊放右、左半邊放左、正上下交錯', () => {
+    const s = labelSides([n('a', 'hub', 90, 100), n('b', 'hub', 250, 100), n('c', 'hub', 0, 100), n('d', 'hub', 10, 100)])
+    expect(s.get('a')).toBe('right')
+    expect(s.get('b')).toBe('left')
+    expect([s.get('c'), s.get('d')]).toEqual(['above', 'below'])
   })
 
   it('它應該讓 middle、outer 圈的名稱朝外：右半邊放右、左半邊放左', () => {
@@ -361,15 +363,43 @@ describe('placeNodeLabels：節點名稱', () => {
     })
   const ids = (ls: { id: string }[]) => ls.map((l) => l.id).sort()
 
-  it('它應該把 hub 的名稱放圖示下方置中、右半邊的名稱放右邊靠左起、左半邊的放左邊靠右起', () => {
-    const [hub, right, left] = run([pn('hub', 'hub', 400, 300), pn('right', 'middle', 600, 400), pn('left', 'middle', 200, 400)])
-      .sort((a, b) => ['hub', 'right', 'left'].indexOf(a.id) - ['hub', 'right', 'left'].indexOf(b.id))
-    expect(hub).toMatchObject({ side: 'below', anchor: 'middle', x: 400 })
-    expect(hub!.y).toBeGreaterThan(300)
-    expect(right).toMatchObject({ side: 'right', anchor: 'start', y: 400 })
-    expect(right!.x).toBeGreaterThan(600)
-    expect(left).toMatchObject({ side: 'left', anchor: 'end', y: 400 })
-    expect(left!.x).toBeLessThan(200)
+  it('它應該讓右半邊的名稱放右邊靠左起、左半邊的放左邊靠右起，hub 圈也一樣', () => {
+    const find = (ls: ReturnType<typeof run>, id: string) => ls.find((l) => l.id === id)!
+    const ls = run([pn('hubR', 'hub', 500, 400), pn('hubL', 'hub', 300, 400), pn('right', 'middle', 600, 400), pn('left', 'middle', 200, 400)])
+    expect(find(ls, 'hubR')).toMatchObject({ side: 'right', anchor: 'start', y: 400 })
+    expect(find(ls, 'hubR').x).toBeGreaterThan(500)
+    expect(find(ls, 'hubL')).toMatchObject({ side: 'left', anchor: 'end', y: 400 })
+    expect(find(ls, 'hubL').x).toBeLessThan(300)
+    expect(find(ls, 'right')).toMatchObject({ side: 'right', anchor: 'start' })
+    expect(find(ls, 'left')).toMatchObject({ side: 'left', anchor: 'end' })
+  })
+
+  it('它應該在正上方的名稱放上方、置中，離圖示有一小段距離', () => {
+    const [l] = run([pn('top', 'outer', 400, 200)])
+    expect(l).toMatchObject({ side: 'above', anchor: 'middle', x: 400 })
+    expect(l!.y).toBeLessThan(200)
+  })
+
+  it('它應該讓 hub 圈十幾個擠在一起的節點大部分都標得出名稱，只略過撞到的', () => {
+    // 半徑 90px 的圈上 16 個節點，名稱朝外
+    const nodes = [...Array(16).keys()].map((i) => {
+      const p = { x: 400 + 90 * Math.sin((i * 2 * Math.PI) / 16), y: 400 - 90 * Math.cos((i * 2 * Math.PI) / 16) }
+      return pn(`h${i}`, 'hub', p.x, p.y, 8 - (i % 3), `名稱${i}`)
+    })
+    const ls = run(nodes)
+    expect(ls.length).toBeGreaterThanOrEqual(12)
+    // 畫出來的名稱兩兩不重疊（框高 16px，寬照 measure）
+    const box = (l: (typeof ls)[number]) => {
+      const w = measure(l.text)
+      const x0 = l.anchor === 'start' ? l.x : l.anchor === 'end' ? l.x - w : l.x - w / 2
+      return { x0, x1: x0 + w, y0: l.y - 8, y1: l.y + 8 }
+    }
+    for (let i = 0; i < ls.length; i++)
+      for (let j = i + 1; j < ls.length; j++) {
+        const a = box(ls[i]!)
+        const b = box(ls[j]!)
+        expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).toBe(false)
+      }
   })
 
   it('它應該只畫 visibleIds 裡的節點', () => {
@@ -384,9 +414,9 @@ describe('placeNodeLabels：節點名稱', () => {
   })
 
   it('它應該讓 hub 圈的優先於其他圈，就算連結數比較少', () => {
-    // hub 的名稱放下方、連結多的放右邊，兩個名稱的框會疊在一起
-    const hub = pn('hubby', 'hub', 560, 380, 2, 'hub 圈的')
-    const busy = pn('busy', 'outer', 500, 400, 7, '連結多的')
+    // 兩個名稱都放右邊、垂直只差 10px，框會疊在一起（兩個圖示都沒蓋到對方的名稱）
+    const hub = pn('hubby', 'hub', 560, 390, 2, 'hub 圈的')
+    const busy = pn('busy', 'outer', 560, 400, 7, '連結多的')
     expect(ids(run([hub, busy]))).toEqual(['hubby'])
   })
 

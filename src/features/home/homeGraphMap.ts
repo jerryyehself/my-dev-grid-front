@@ -228,8 +228,9 @@ const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 &
 
 /**
  * 每個節點的名稱放哪一側（跟擺放的優先序無關，只看位置）：
- * - hub 圈的名稱放圖示下方
- * - middle、outer 圈朝外：在右半邊的放右邊、在左半邊的放左邊；離正上方、正下方 LABEL_VERTICAL_CAP_DEG 度以內的
+ * 每一圈（hub、middle、outer）都一樣朝外：hub 圈只有半徑約 150pt，十幾個節點的名稱放在圖示下方會互相蓋住，
+ * 朝外放才擺得下大部分（用真資料量過：桌機 hub 圈 16 個節點裡標得出 13 個，放下方只標得出 2 個）。
+ * - 在右半邊的放右邊、在左半邊的放左邊；離正上方、正下方 LABEL_VERTICAL_CAP_DEG 度以內的
  *   放上方或下方，同一圈同一段裡由左到右一個上一個下交錯（正上方：先上後下；正下方：先下後上），相鄰的名稱才不會疊在一起
  */
 export function labelSides(nodes: { id: string; ring: GraphLayoutRingKey; dx: number; dy: number }[]): Map<string, LabelSide> {
@@ -237,10 +238,6 @@ export function labelSides(nodes: { id: string; ring: GraphLayoutRingKey; dx: nu
   const nearTop = new Map<GraphLayoutRingKey, typeof nodes>()
   const nearBottom = new Map<GraphLayoutRingKey, typeof nodes>()
   for (const n of nodes) {
-    if (n.ring === 'hub') {
-      out.set(n.id, 'below')
-      continue
-    }
     // 離正上方的角度（0 到 180）
     const fromTop = (Math.atan2(Math.abs(n.dx), -n.dy) * 180) / Math.PI
     if (fromTop < LABEL_VERTICAL_CAP_DEG) nearTop.set(n.ring, [...(nearTop.get(n.ring) ?? []), n])
