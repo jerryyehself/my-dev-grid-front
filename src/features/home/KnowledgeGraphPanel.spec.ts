@@ -1,55 +1,57 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { GraphDto, GraphNodeDto, GraphPathDto } from '@/api/graph'
 import KnowledgeGraphPanel from './KnowledgeGraphPanel.vue'
-import { FRAME_PAD_PT } from './homeGraphMap'
 
-// 力導向畫布換成替身：只看首頁畫的是哪一個，不去跑力模擬
-vi.mock('@/features/graph/KnowledgeGraphCanvas.vue', () => ({
-  default: { props: ['label', 'homeMode', 'layout'], template: '<div class="canvas" :data-layout="layout" />' },
-}))
-
-const node = (id: string, x: number | null, y: number | null, extra: Partial<GraphNodeDto> = {}): GraphNodeDto => ({
+const CX = 500
+const CY = 500
+const at = (r: number, deg: number) => ({
+  x: CX + r * Math.sin((deg * Math.PI) / 180),
+  y: CY - r * Math.cos((deg * Math.PI) / 180),
+})
+const node = (id: string, pos: { x: number | null; y: number | null }, extra: Partial<GraphNodeDto> = {}): GraphNodeDto => ({
   id,
   type: id.split('-')[0] as GraphNodeDto['type'],
   label: `名稱 ${id}`,
   created_at: null,
   subtype: null,
   url: null,
-  added_at: '2026-10-02 00:00:00',
   active: true,
-  x,
-  y,
+  ...pos,
   ...extra,
 })
-// 舊後端的節點：沒有 x、y 欄位（不是 null，是整個沒有）
-const withoutCoords = (n: GraphNodeDto): GraphNodeDto =>
-  Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'x' && k !== 'y')) as unknown as GraphNodeDto
-const edge = (source: string, target: string, predicate = 'usedBy', addedAt: string | null = null) => ({
-  source,
-  target,
-  predicate,
-  label: null,
-  relation_id: null,
-  added_at: addedAt,
-})
-const P = FRAME_PAD_PT
+const edge = (source: string, target: string) => ({ source, target, predicate: 'uses', label: null, relation_id: null })
+
 const withLayout = (): GraphDto => ({
   nodes: [
-    node('technique-1', 50, 50),
-    node('implementation-2', 150, 50),
-    node('documentation-3', 100, 120, { subtype: 'post', added_at: '2026-11-28 00:00:00' }),
-    node('documentation-4', 20, 120, { subtype: 'sourcesite', url: 'https://example.com/docs' }),
-    // 未公開與排版之後才加入的節點：後端給 null，首頁不畫
-    node('documentation-5', null, null, { active: false, label: '未公開' }),
+    node('implementation-1', at(100, 0)),
+    node('implementation-2', at(100, 180)),
+    node('technique-1', at(200, 90)),
+    node('technique-2', at(200, 270)),
+    node('documentation-3', at(300, 45), { subtype: 'post' }),
+    node('documentation-4', at(300, 225), { subtype: 'sourcesite', url: 'https://example.com/docs' }),
+    // 引用文件：後端給 null，首頁不畫
+    node('documentation-5', { x: null, y: null }, { subtype: 'sourcesite', url: 'https://example.com/cite' }),
   ],
   edges: [
-    edge('implementation-2', 'technique-1', 'subjectOfProject', '2026-11-20 00:00:00'),
-    edge('documentation-3', 'technique-1', 'about'),
-    edge('documentation-5', 'technique-1', 'specs'),
+    edge('implementation-1', 'technique-1'),
+    edge('implementation-2', 'technique-2'),
+    edge('documentation-3', 'technique-1'),
+    edge('documentation-4', 'technique-2'),
+    edge('documentation-3', 'implementation-1'),
+    edge('documentation-5', 'technique-1'),
   ],
-  layout: { width: 200, height: 150 },
+  layout: {
+    width: 640,
+    height: 640,
+    center: { x: CX, y: CY },
+    rings: [
+      { type: 'implementation', r: 100 },
+      { type: 'technique', r: 200 },
+      { type: 'documentation', r: 300 },
+    ],
+  },
 })
 
 const router = () =>
@@ -62,253 +64,287 @@ const router = () =>
     ],
   })
 
-function stubViewport(desktop: boolean) {
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn((query: string) => ({
-      // md 斷點交給參數決定；hover 一律當作有滑鼠
-      matches: query === '(min-width: 768px)' ? desktop : true,
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
-  )
-}
-
-const mountPanel = async (dto: GraphDto, route: GraphPathDto | null = null) => {
+let wrappers: VueWrapper[] = []
+const mountPanel = async (dto: GraphDto | null, extra: { route?: GraphPathDto | null; loading?: boolean; loadError?: string | null } = {}) => {
   const r = router()
   const wrapper = mount(KnowledgeGraphPanel, {
-    props: { dto, loading: false, loadError: null, route },
+    props: { dto, loading: extra.loading ?? false, loadError: extra.loadError ?? null, route: extra.route ?? null },
     global: { plugins: [r] },
     attachTo: document.body,
   })
+  wrappers.push(wrapper)
   await flushPromises()
   return { wrapper, router: r }
 }
+const setWidth = (w: number) => vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(w)
+const NODE_COUNT = 6
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(new Date('2026-12-01T00:00:00Z'))
-  // jsdom 沒有版面，畫布寬度固定給 1000px
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
-})
+beforeEach(() => setWidth(390))
 afterEach(() => {
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
+  wrappers.forEach((w) => w.unmount())
+  wrappers = []
   vi.restoreAllMocks()
   document.body.innerHTML = ''
 })
 
-describe('KnowledgeGraphPanel 桌機與手機的分流', () => {
-  it('它應該在桌機寬度、資料有座標時畫 SVG 網路圖，不掛力導向畫布', async () => {
-    stubViewport(true)
+describe('首頁網路圖：同心圓、只能看', () => {
+  it('它應該用同一張圖畫手機寬度（390px）：三圈、三個圈名、畫得出來的節點與邊', async () => {
     const { wrapper } = await mountPanel(withLayout())
 
-    expect(wrapper.find('.canvas').exists()).toBe(false)
-    expect(wrapper.find('svg').exists()).toBe(true)
-    expect(wrapper.findAll('.disc')).toHaveLength(4)
+    expect(wrapper.find('svg').attributes('viewBox')).toBe('0 0 390 390')
+    expect(wrapper.findAll('.orbit')).toHaveLength(3)
+    expect(wrapper.findAll('.ring-label').map((t) => t.text())).toEqual(['實作', '技術', '文件'])
+    expect(wrapper.findAll('.node')).toHaveLength(NODE_COUNT)
+    expect(wrapper.findAll('.edge')).toHaveLength(5)
+    // 手機寬度不畫節點名稱
+    expect(wrapper.findAll('.node-label')).toHaveLength(0)
   })
 
-  // 舊後端（沒有 layout、節點沒有 x／y）與後端從來沒排好過版面（layout 為 null）：退回原本的畫布
-  it.each([
-    ['舊後端：沒有 layout 也沒有座標', (d: GraphDto) => ({ nodes: d.nodes.map(withoutCoords), edges: d.edges })],
-    ['layout 是 null、座標都是 null', (d: GraphDto) => ({ ...d, layout: null, nodes: d.nodes.map((n) => ({ ...n, x: null, y: null })) })],
-    ['有 layout 但所有座標都是 null', (d: GraphDto) => ({ ...d, nodes: d.nodes.map((n) => ({ ...n, x: null, y: null })) })],
-  ])('它應該在%s時退回原本的力導向畫布', async (name, change) => {
-    stubViewport(true)
-    const { wrapper } = await mountPanel(change(withLayout()))
-
-    expect(wrapper.find('svg').exists()).toBe(false)
-    expect(wrapper.find('.canvas').exists()).toBe(true)
-    expect(wrapper.find('.canvas').attributes('data-layout')).toBe('layered')
-  })
-
-  it('它應該在手機寬度（md 以下）一律畫原本的力導向畫布，就算資料有座標', async () => {
-    stubViewport(false)
+  it('它應該在桌機寬度畫朝外的節點名稱，viewBox 跟著容器寬度（最高 800）', async () => {
+    setWidth(1120)
     const { wrapper } = await mountPanel(withLayout())
 
+    expect(wrapper.find('svg').attributes('viewBox')).toBe('0 0 800 800')
+    expect(wrapper.findAll('.node-label')).toHaveLength(NODE_COUNT)
+  })
+
+  it('它應該沒有圖例、縮放控制、顯示設定、閱讀方式面板與外框', async () => {
+    setWidth(1120)
+    const { wrapper } = await mountPanel(withLayout())
+
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.find('canvas').exists()).toBe(false)
+    expect(wrapper.text()).not.toMatch(/顯示設定|間接關聯|新收錄|縮放|\?/)
+    // 圖本身沒有框、底色、陰影
+    expect(wrapper.html()).not.toMatch(/border|shadow|rounded/)
+  })
+
+  it('它應該沒有座標的引用文件不畫', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    expect(wrapper.find('[data-node-id="documentation-5"]').exists()).toBe(false)
+  })
+
+  it('它應該在載入中顯示載入區塊、不畫圖', async () => {
+    const { wrapper } = await mountPanel(null, { loading: true })
     expect(wrapper.find('svg').exists()).toBe(false)
-    expect(wrapper.find('.canvas').exists()).toBe(true)
+    expect(wrapper.text()).toContain('圖譜載入中')
   })
 })
 
-describe('HomeGraphMap（首頁桌機版網路圖）', () => {
-  it('它應該把後端外框（四邊加留白）當 viewBox、座標只平移不改，依畫布寬度等比縮放、最高 600px', async () => {
-    stubViewport(true)
-    const { wrapper } = await mountPanel(withLayout())
-    const svg = wrapper.find('svg')
-    const w = 200 + 2 * P
-    const h = 150 + 2 * P
-
-    expect(svg.attributes('viewBox')).toBe(`0 0 ${w} ${h}`)
-    // 寬度吃滿（1000 / w）會讓高度超過 600，改由高度決定：600 / h
-    const s = 600 / h
-    expect(1000 / w).toBeGreaterThan(s)
-    expect(Number(svg.attributes('width'))).toBeCloseTo(w * s)
-    expect(Number(svg.attributes('height'))).toBeCloseTo(600)
-    const tech = wrapper.find('[data-node-id="technique-1"] .disc')
-    expect([Number(tech.attributes('cx')) - P, Number(tech.attributes('cy')) - P]).toEqual([50, 50])
-  })
-
-  it('它應該只畫有座標的節點與兩端都在圖上的邊，「關於」的線中間有圈', async () => {
-    stubViewport(true)
-    const { wrapper } = await mountPanel(withLayout())
-
-    expect(wrapper.find('[data-node-id="documentation-5"]').exists()).toBe(false)
-    expect(wrapper.findAll('.edge')).toHaveLength(2)
-    expect(wrapper.findAll('.about-mark')).toHaveLength(1)
-  })
-
-  it('它應該在圖例列出畫出來的數量、「關於」與近 30 天新收錄', async () => {
-    stubViewport(true)
-    const { wrapper } = await mountPanel(withLayout())
-    const legend = wrapper.text().replace(/\s+/g, '')
-
-    expect(legend).toContain('文件2')
-    expect(legend).toContain('技術1')
-    expect(legend).toContain('實作1')
-    expect(legend).toContain('直接關係2')
-    expect(legend).toContain('關於')
-    expect(legend).toContain('近30天新收錄節點1、關係1')
-    expect(wrapper.findAll('.new-ring')).toHaveLength(1)
-  })
-
-  it('它應該把新收錄的關係畫成另一種顏色的線，跟亮起（強調色）分開', async () => {
-    stubViewport(true)
-    const { wrapper } = await mountPanel(withLayout())
-    const newEdge = wrapper.find('line.edge.is-new')
-
-    expect(wrapper.findAll('line.edge.is-new')).toHaveLength(1)
-    expect(newEdge.attributes('data-edge-key')).toBe('implementation-2|technique-1')
-    // 新收錄的線畫在一般的線上面（DOM 順序在後）
-    const keys = wrapper.findAll('line.edge').map((l) => l.attributes('data-edge-key'))
-    expect(keys.at(-1)).toBe('implementation-2|technique-1')
-    // 它是「關於」的線，中點的圈也一起換色
-    expect(wrapper.find('.about-mark').classes()).toContain('is-new')
-  })
-
-  it('它應該在節點的說明與讀出列寫出連著幾條新收錄的關係', async () => {
-    stubViewport(true)
-    const { wrapper } = await mountPanel(withLayout())
-    const project = wrapper.find('a[data-node-id="implementation-2"]')
-
-    expect(project.attributes('aria-label')).toBe(
-      '實作：名稱 implementation-2，共 1 條直接關係，其中 1 條近 30 天新收錄，看這個專案',
-    )
-    await project.trigger('focus')
-    expect(wrapper.find('[aria-live="polite"]').text().replace(/\s+/g, '')).toBe(
-      '實作·名稱implementation-2共1條直接關係，其中1條近30天新收錄看這個專案→',
-    )
-  })
-
-  it('它應該讓有頁面的節點本身是連結，技術沒有頁面所以是按鈕', async () => {
-    stubViewport(true)
-    const { wrapper } = await mountPanel(withLayout())
-
-    const article = wrapper.find('a[data-node-id="documentation-3"]')
-    expect(article.attributes('href')).toBe('/articles/3')
-    expect(article.attributes('aria-label')).toBe('文章：名稱 documentation-3，近 30 天新收錄，共 1 條直接關係，閱讀這篇文章')
-    expect(wrapper.find('a[data-node-id="implementation-2"]').attributes('href')).toBe('/projects?implementation=2')
-    const external = wrapper.find('a[data-node-id="documentation-4"]')
-    expect(external.attributes('href')).toBe('https://example.com/docs')
-    expect(external.attributes('target')).toBe('_blank')
-    expect(external.attributes('rel')).toBe('noopener noreferrer')
-
-    const tech = wrapper.find('[data-node-id="technique-1"]')
-    expect(tech.element.tagName.toLowerCase()).toBe('g')
-    expect(tech.attributes('role')).toBe('button')
-    expect(tech.attributes('href')).toBeUndefined()
-  })
-
-  it('它應該在點技術節點時固定選取、淡化沒關聯的，再點一次取消', async () => {
-    stubViewport(true)
-    const { wrapper } = await mountPanel(withLayout())
-    const tech = wrapper.find('[data-node-id="technique-1"]')
-
-    await tech.trigger('click')
-    expect(tech.attributes('aria-pressed')).toBe('true')
-    expect(wrapper.find('svg').classes()).toContain('has-focus')
-    expect(wrapper.find('[data-node-id="documentation-4"]').classes()).not.toContain('is-nb')
-    expect(wrapper.find('[data-node-id="documentation-3"]').classes()).toContain('is-nb')
-    expect(wrapper.findAll('.edge.is-hot')).toHaveLength(2)
-    expect(wrapper.find('[aria-live="polite"]').text().replace(/\s+/g, '')).toBe('技術·名稱technique-1共2條直接關係，其中1條近30天新收錄')
-
-    await tech.trigger('click')
-    expect(tech.attributes('aria-pressed')).toBe('false')
-    expect(wrapper.find('svg').classes()).not.toContain('has-focus')
-  })
-
+describe('首頁網路圖：沒有版面時', () => {
   it.each([
-    ['Enter', 'Enter'],
-    ['空白鍵', ' '],
-  ])('它應該讓技術節點按 %s 切換固定選取', async (name, key) => {
-    stubViewport(true)
-    const { wrapper } = await mountPanel(withLayout())
-    const tech = wrapper.find('[data-node-id="technique-1"]')
-
-    await tech.trigger('keydown', { key })
-    expect(tech.attributes('aria-pressed')).toBe('true')
-    expect(wrapper.find('svg').classes()).toContain('has-focus')
-
-    await tech.trigger('keydown', { key })
-    expect(tech.attributes('aria-pressed')).toBe('false')
+    ['layout 是 null', (d: GraphDto) => (d.layout = null)],
+    ['舊後端沒有 layout', (d: GraphDto) => delete d.layout],
+    ['沒有圈', (d: GraphDto) => (d.layout!.rings = [])],
+  ])('它應該在%s時不畫圖、顯示一句說明、頁面不壞', async (caseName, mutate) => {
+    const d = withLayout()
+    mutate(d)
+    const { wrapper } = await mountPanel(d)
+    expect(wrapper.find('svg').exists()).toBe(false)
+    expect(wrapper.text()).toBe('知識網路圖暫時無法顯示，稍後重新整理再試一次。')
   })
 
-  it('它應該在鍵盤聚焦節點時在讀出列寫出它，失焦時清掉', async () => {
-    stubViewport(true)
-    const { wrapper } = await mountPanel(withLayout())
-    const article = wrapper.find('a[data-node-id="documentation-3"]')
-
-    await article.trigger('focus')
-    const readout = wrapper.find('[aria-live="polite"]').text().replace(/\s+/g, '')
-    expect(readout).toBe('文章·名稱documentation-3近30天新收錄共1條直接關係閱讀這篇文章→')
-
-    await article.trigger('blur')
-    expect(wrapper.find('[aria-live="polite"]').text()).toBe('')
+  it('它應該在載入失敗退回示範資料（沒有 layout）時，同時顯示錯誤列與這句說明', async () => {
+    const d = withLayout()
+    delete d.layout
+    const { wrapper } = await mountPanel(d, { loadError: '資料載入失敗：GET /graph 回傳 HTTP 500，下面先放示範資料。' })
+    expect(wrapper.text()).toContain('GET /graph')
+    expect(wrapper.text()).toContain('知識網路圖暫時無法顯示')
   })
 
-  it('它應該讓站內節點的一般點擊交給 router 換頁', async () => {
-    stubViewport(true)
-    const { wrapper, router } = await mountPanel(withLayout())
+  it('它應該在 dto 是 null 時也不壞', async () => {
+    const { wrapper } = await mountPanel(null)
+    expect(wrapper.find('svg').exists()).toBe(false)
+    expect(wrapper.text()).toContain('暫時無法顯示')
+  })
+})
 
-    await wrapper.find('a[data-node-id="implementation-2"]').trigger('click', { button: 0 })
+describe('首頁網路圖：點節點', () => {
+  const readout = (w: VueWrapper) => w.find('p[aria-live]').text()
+  const click = async (w: VueWrapper, id: string) => {
+    await w.find(`[data-node-id="${id}"]`).trigger('click')
+  }
+
+  it('它應該點一個文章節點時寫出類別與名稱、給站內連結，圖上只留它、鄰居與碰到它的線', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    await click(wrapper, 'documentation-3')
+
+    expect(readout(wrapper)).toContain('文章 · 名稱 documentation-3')
+    const a = wrapper.find('p[aria-live] a')
+    expect(a.text()).toBe('閱讀這篇文章 →')
+    expect(a.attributes('href')).toBe('/articles/3')
+    // documentation-3 連到 technique-1 與 implementation-1
+    expect(wrapper.findAll('.node').map((n) => n.attributes('data-node-id')).sort()).toEqual([
+      'documentation-3',
+      'implementation-1',
+      'technique-1',
+    ])
+    expect(wrapper.findAll('.edge')).toHaveLength(2)
+    expect(wrapper.find('.node.is-selected').attributes('data-node-id')).toBe('documentation-3')
+    // 圈與圈名都還在
+    expect(wrapper.findAll('.orbit')).toHaveLength(3)
+    expect(wrapper.findAll('.ring-label')).toHaveLength(3)
+  })
+
+  it('它應該把沒關聯的節點拿掉，不是淡化：沒有 opacity 的樣式或 class', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    await click(wrapper, 'documentation-3')
+    expect(wrapper.find('[data-node-id="implementation-2"]').exists()).toBe(false)
+    expect(wrapper.html()).not.toMatch(/opacity|dim|transition/)
+  })
+
+  it('它應該官方文件節點給外部連結（新分頁、noopener）', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    await click(wrapper, 'documentation-4')
+    expect(readout(wrapper)).toContain('官方文件 · 名稱 documentation-4')
+    const a = wrapper.find('p[aria-live] a')
+    expect(a.attributes('href')).toBe('https://example.com/docs')
+    expect(a.attributes('target')).toBe('_blank')
+    expect(a.attributes('rel')).toContain('noopener')
+  })
+
+  it('它應該實作節點連到專案頁、技術節點只有名稱沒有連結', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    await click(wrapper, 'implementation-1')
+    expect(wrapper.find('p[aria-live] a').attributes('href')).toBe('/projects?implementation=1')
+    await click(wrapper, 'implementation-1')
+    await click(wrapper, 'technique-2')
+    expect(readout(wrapper)).toContain('技術 · 名稱 technique-2')
+    expect(wrapper.find('p[aria-live] a').exists()).toBe(false)
+  })
+
+  it('它應該再點同一個節點、點空白處、按 Esc 都回到完整的圖', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+
+    await click(wrapper, 'technique-1')
+    expect(wrapper.findAll('.node').length).toBeLessThan(NODE_COUNT)
+    await click(wrapper, 'technique-1')
+    expect(wrapper.findAll('.node')).toHaveLength(NODE_COUNT)
+    expect(readout(wrapper)).toBe('')
+
+    await click(wrapper, 'technique-1')
+    await wrapper.find('[role="region"]').trigger('click')
+    expect(wrapper.findAll('.node')).toHaveLength(NODE_COUNT)
+
+    await click(wrapper, 'technique-1')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/projects?implementation=2')
+    expect(wrapper.findAll('.node')).toHaveLength(NODE_COUNT)
+    expect(readout(wrapper)).toBe('')
   })
 
-  it('它應該在沒有聚焦時亮起路線卡那一條，但不淡化其他節點', async () => {
-    stubViewport(true)
-    const route: GraphPathDto = {
-      found: true,
-      nodes: [
-        { id: 'documentation-3', type: 'documentation', label: 'd' },
-        { id: 'technique-1', type: 'technique', label: 't' },
-      ],
-      edges: [
-        {
-          source: 'documentation-3',
-          target: 'technique-1',
-          predicate: 'about',
-          label: null,
-          relation_id: null,
-          storedDirection: 'forward',
-          hasDefinedReverse: true,
-        },
-      ],
-    }
-    const { wrapper } = await mountPanel(withLayout(), route)
-    const svg = wrapper.find('svg')
+  it('它應該在 Esc 以外的鍵、沒有選取時按 Esc 都不動', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    await click(wrapper, 'technique-1')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await flushPromises()
+    expect(wrapper.findAll('.node').length).toBeLessThan(NODE_COUNT)
+    await click(wrapper, 'technique-1')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(wrapper.findAll('.node')).toHaveLength(NODE_COUNT)
+  })
 
-    expect(svg.classes()).toContain('has-route')
-    expect(svg.classes()).not.toContain('has-focus')
-    expect(wrapper.find('[data-node-id="documentation-3"]').classes()).toContain('is-route')
-    expect(wrapper.find('[data-node-id="implementation-2"]').classes()).not.toContain('is-route')
+  it('它應該在桌機寬度選取後只留被選的那幾個節點的名稱', async () => {
+    setWidth(1120)
+    const { wrapper } = await mountPanel(withLayout())
+    await click(wrapper, 'documentation-3')
+    expect(wrapper.findAll('.node-label')).toHaveLength(3)
+  })
+
+  it('它應該移掉元件後不再聽 Esc', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    const spy = vi.spyOn(document, 'removeEventListener')
+    wrapper.unmount()
+    expect(spy).toHaveBeenCalledWith('keydown', expect.any(Function))
+    wrappers = []
+  })
+})
+
+describe('首頁網路圖：鍵盤', () => {
+  it('它應該只有一個節點在 Tab 順序裡，其他用方向鍵走訪', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    const stops = wrapper.findAll('.node').filter((n) => n.attributes('tabindex') === '0')
+    expect(stops).toHaveLength(1)
+    expect(wrapper.findAll('.node').every((n) => n.attributes('role') === 'button')).toBe(true)
+
+    const first = stops[0]!
+    await first.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    const active = document.activeElement as HTMLElement
+    expect(active.getAttribute('data-node-id')).toBe('implementation-2')
+    expect(active.getAttribute('tabindex')).toBe('0')
+    await wrapper.find('[data-node-id="implementation-2"]').trigger('keydown', { key: 'ArrowLeft' })
+    await flushPromises()
+    expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('implementation-1')
+    await wrapper.find('[data-node-id="implementation-1"]').trigger('keydown', { key: 'End' })
+    await flushPromises()
+    expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('documentation-4')
+    await wrapper.find('[data-node-id="documentation-4"]').trigger('keydown', { key: 'Home' })
+    await flushPromises()
+    expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('implementation-1')
+  })
+
+  it('它應該 Enter 與空白鍵選取、再按取消', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    const n = () => wrapper.find('[data-node-id="technique-1"]')
+    await n().trigger('keydown', { key: 'Enter' })
+    expect(n().attributes('aria-pressed')).toBe('true')
+    await n().trigger('keydown', { key: ' ' })
+    expect(n().attributes('aria-pressed')).toBe('false')
+  })
+
+  it('它應該在選取後方向鍵只在留下的節點之間走', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    await wrapper.find('[data-node-id="documentation-3"]').trigger('click')
+    // 留下 implementation-1、technique-1、documentation-3
+    await wrapper.find('[data-node-id="documentation-3"]').trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('implementation-1')
+  })
+
+  it('它應該給每個節點含類別與名稱的無障礙名稱', async () => {
+    const { wrapper } = await mountPanel(withLayout())
+    expect(wrapper.find('[data-node-id="documentation-4"]').attributes('aria-label')).toBe('官方文件：名稱 documentation-4')
+  })
+})
+
+describe('首頁網路圖：路線', () => {
+  const route: GraphPathDto = {
+    found: true,
+    nodes: [
+      { id: 'implementation-1', type: 'implementation', label: 'a' },
+      { id: 'technique-1', type: 'technique', label: 'b' },
+    ],
+    edges: [
+      {
+        source: 'implementation-1',
+        target: 'technique-1',
+        predicate: 'uses',
+        label: null,
+        relation_id: null,
+        storedDirection: 'forward',
+        hasDefinedReverse: true,
+      },
+    ],
+  }
+
+  it('它應該在沒有選取時亮起路線上的線與節點，其他照舊都在', async () => {
+    const { wrapper } = await mountPanel(withLayout(), { route })
     expect(wrapper.findAll('.edge.is-hot')).toHaveLength(1)
-    expect(wrapper.text()).toContain('目前路線')
+    expect(wrapper.findAll('.node.is-route')).toHaveLength(2)
+    expect(wrapper.findAll('.node')).toHaveLength(NODE_COUNT)
+  })
 
-    // 聚焦別的節點時路線讓開
-    await wrapper.find('a[data-node-id="implementation-2"]').trigger('focus')
-    expect(svg.classes()).not.toContain('has-route')
-    expect(svg.classes()).toContain('has-focus')
+  it('它應該在選取時讓路線退場，只有被選節點的線是強調色', async () => {
+    const { wrapper } = await mountPanel(withLayout(), { route })
+    await wrapper.find('[data-node-id="documentation-4"]').trigger('click')
+    expect(wrapper.findAll('.node.is-route')).toHaveLength(0)
+    expect(wrapper.findAll('.edge')).toHaveLength(wrapper.findAll('.edge.is-hot').length)
+  })
+
+  it('它應該沒有路線、路線沒找到時不亮', async () => {
+    const { wrapper } = await mountPanel(withLayout(), { route: { ...route, found: false } })
+    expect(wrapper.findAll('.edge.is-hot')).toHaveLength(0)
   })
 })

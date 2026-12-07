@@ -1,353 +1,295 @@
 import { describe, it, expect } from 'vitest'
 import type { GraphDto, GraphNodeDto } from '@/api/graph'
 import {
-  FRAME_PAD_PT,
-  MAX_STAGE_HEIGHT_PX,
+  EDGE_PAD_PX,
+  LABELS_MIN_STAGE_PX,
+  MAX_STAGE_PX,
+  OUTER_LABEL_ROOM_PX,
   buildHomeGraphMap,
   edgeKey,
-  fitScale,
-  isNewEntry,
-  nodeRadius,
-  placeMapLabels,
+  fitGeometry,
+  nodeRadiusPx,
+  placeNodeLabels,
+  placeNodes,
+  placeRings,
   routeHighlight,
+  selectionScope,
+  type HomeGraphMap,
 } from './homeGraphMap'
 
-const NOW = Date.parse('2026-12-01T00:00:00Z')
-
-const node = (id: string, x: number | null, y: number | null, extra: Partial<GraphNodeDto> = {}): GraphNodeDto => ({
+const CX = 500
+const CY = 500
+// 把節點放在圓心 (500,500)、半徑 r、由正上方順時針 deg 度的位置
+const at = (r: number, deg: number) => ({
+  x: CX + r * Math.sin((deg * Math.PI) / 180),
+  y: CY - r * Math.cos((deg * Math.PI) / 180),
+})
+const node = (id: string, pos: { x: number | null; y: number | null }, extra: Partial<GraphNodeDto> = {}): GraphNodeDto => ({
   id,
   type: id.split('-')[0] as GraphNodeDto['type'],
-  label: id,
+  label: `名稱 ${id}`,
   created_at: null,
   subtype: null,
   url: null,
-  added_at: '2026-10-02 00:00:00',
   active: true,
-  x,
-  y,
+  ...pos,
   ...extra,
 })
-// 舊後端的節點：沒有 x、y 欄位（不是 null，是整個沒有）
-const withoutCoords = (n: GraphNodeDto): GraphNodeDto =>
-  Object.fromEntries(Object.entries(n).filter(([k]) => k !== 'x' && k !== 'y')) as unknown as GraphNodeDto
-const edge = (source: string, target: string, predicate: string | null = 'usedBy', addedAt: string | null = null) => ({
+const edge = (source: string, target: string, predicate = 'uses') => ({
   source,
   target,
   predicate,
   label: null,
   relation_id: null,
-  added_at: addedAt,
 })
-const P = FRAME_PAD_PT
-const dto = (over: Partial<GraphDto> = {}): GraphDto => ({
-  nodes: [node('technique-1', 10, 20), node('implementation-1', 110, 20), node('documentation-1', 60, 80)],
-  edges: [edge('technique-1', 'implementation-1'), edge('documentation-1', 'technique-1', 'specs')],
-  layout: { width: 200, height: 100 },
-  ...over,
-})
-
-describe('buildHomeGraphMap', () => {
-  it('它應該照後端座標整理出節點、邊與關係數（整張平移留白，相對位置不變）', () => {
-    const map = buildHomeGraphMap(dto(), NOW)!
-
-    expect(map.width).toBe(200 + 2 * P)
-    expect(map.height).toBe(100 + 2 * P)
-    expect(map.nodes.map((n) => [n.id, n.x - P, n.y - P, n.degree])).toEqual([
-      ['technique-1', 10, 20, 2],
-      ['implementation-1', 110, 20, 1],
-      ['documentation-1', 60, 80, 1],
-    ])
-    expect(map.edges).toHaveLength(2)
-    expect(map.relationCount).toBe(2)
-    expect(map.nodes[0]!.r).toBe(nodeRadius(2))
-  })
-
-  // 舊後端、後端從來沒排好過版面：退回原本的力導向畫布（回 null）
-  it.each([
-    ['沒有 layout 欄位（舊後端）', { layout: undefined }],
-    ['layout 是 null（從來沒排好過）', { layout: null }],
-    ['寬是 0', { layout: { width: 0, height: 100 } }],
-    ['高是負數', { layout: { width: 200, height: -1 } }],
-    ['寬是 NaN', { layout: { width: Number.NaN, height: 100 } }],
-    ['高是 Infinity', { layout: { width: 200, height: Number.POSITIVE_INFINITY } }],
-    ['寬是字串', { layout: { width: '200' as unknown as number, height: 100 } }],
-  ])('它應該在%s時回 null', (name, over) => {
-    expect(buildHomeGraphMap(dto(over as Partial<GraphDto>), NOW)).toBeNull()
-  })
-
-  it('它應該在 layout 有值但沒有任何節點有座標時回 null', () => {
-    const nodes = [node('technique-1', null, null), node('implementation-1', null, 3), node('documentation-1', 4, null)]
-    expect(buildHomeGraphMap(dto({ nodes }), NOW)).toBeNull()
-  })
-
-  it('它應該在節點完全沒有 x、y 欄位（舊後端的節點）時回 null', () => {
-    const nodes = dto().nodes.map(withoutCoords)
-    expect(buildHomeGraphMap(dto({ nodes }), NOW)).toBeNull()
-  })
-
-  it('它應該略過沒有座標、座標不是數字或未公開的節點，以及連到它們的邊', () => {
-    const map = buildHomeGraphMap(
-      dto({
-        nodes: [
-          node('technique-1', 10, 20),
-          node('implementation-1', 110, 20),
-          node('documentation-1', null, null),
-          node('documentation-2', 5, 5, { active: false }),
-          node('technique-2', '7' as unknown as number, 7),
-        ],
-        edges: [
-          edge('technique-1', 'implementation-1'),
-          edge('documentation-1', 'technique-1', 'specs'),
-          edge('documentation-2', 'technique-1', 'specs'),
-          edge('technique-2', 'technique-1', 'requires'),
-          edge('technique-1', 'technique-404', 'requires'),
-        ],
-      }),
-      NOW,
-    )!
-
-    expect(map.nodes.map((n) => n.id)).toEqual(['technique-1', 'implementation-1'])
-    expect(map.edges.map((e) => e.key)).toEqual([edgeKey('technique-1', 'implementation-1')])
-    expect(map.relationCount).toBe(1)
-    expect(map.nodes[0]!.degree).toBe(1)
-  })
-
-  it('它應該把同一對節點的兩條邊畫成一條，有「關於」就標「關於」，關係數仍算兩條', () => {
-    const map = buildHomeGraphMap(
-      dto({
-        edges: [edge('technique-1', 'implementation-1', 'usedBy'), edge('implementation-1', 'technique-1', 'subjectOfProject')],
-      }),
-      NOW,
-    )!
-
-    expect(map.edges).toHaveLength(1)
-    expect(map.edges[0]!.about).toBe(true)
-    expect(map.relationCount).toBe(2)
-    expect(map.nodes[0]!.degree).toBe(1)
-  })
-
-  it('它應該略過自己連自己的邊', () => {
-    const map = buildHomeGraphMap(dto({ edges: [edge('technique-1', 'technique-1', 'requires')] }), NOW)!
-    expect(map.edges).toHaveLength(0)
-    expect(map.relationCount).toBe(0)
-  })
-
-  it('它應該讓最靠邊的節點連鍵盤聚焦外框（半徑 r + 6、描邊 2px）都留在外框裡', () => {
-    // 後端只替每個節點留 14.4pt，最靠邊的節點中心離外框就是 14.4pt；關係數 8 以上的節點半徑最大
-    const hub = Array.from({ length: 8 }, (v, i) => node(`implementation-${i + 1}`, 100, 50))
-    const map = buildHomeGraphMap(
-      {
-        nodes: [node('technique-1', 14.4, 14.4), node('technique-2', 185.6, 85.6), ...hub],
-        edges: hub.flatMap((h) => [edge('technique-1', h.id), edge('technique-2', h.id)]),
-        layout: { width: 200, height: 100 },
-      },
-      NOW,
-    )!
-    const strokePt = 1 // 2px 描邊的一半是 1px；桌機的比例大於 1 px/pt（種子資料約 1.1），換成 pt 不到 1
-    for (const id of ['technique-1', 'technique-2']) {
-      const n = map.nodes.find((x) => x.id === id)!
-      const reach = n.r + 6 + strokePt
-      expect(n.r).toBe(nodeRadius(8))
-      expect(n.x - reach).toBeGreaterThanOrEqual(0)
-      expect(n.y - reach).toBeGreaterThanOrEqual(0)
-      expect(n.x + reach).toBeLessThanOrEqual(map.width)
-      expect(n.y + reach).toBeLessThanOrEqual(map.height)
-    }
-  })
-
-  it('它應該依 added_at 標出新收錄的關係，算出圖例的新關係數與每個節點連著幾條新關係', () => {
-    const map = buildHomeGraphMap(
-      dto({
-        nodes: [...dto().nodes, node('technique-2', 150, 80)],
-        edges: [
-          edge('technique-1', 'implementation-1', 'usedBy', '2026-11-25 10:00:00'),
-          edge('documentation-1', 'technique-1', 'specs', '2026-10-02 00:00:00'),
-          edge('technique-2', 'technique-1', 'requires', null),
-          // 兩端有一端畫不出來：不算
-          edge('technique-1', 'technique-404', 'requires', '2026-11-30 00:00:00'),
-        ],
-      }),
-      NOW,
-    )!
-
-    expect(map.edges.map((e) => [e.key, e.isNew])).toEqual([
-      [edgeKey('technique-1', 'implementation-1'), true],
-      [edgeKey('documentation-1', 'technique-1'), false],
-      [edgeKey('technique-2', 'technique-1'), false],
-    ])
-    expect(map.newRelationCount).toBe(1)
-    expect(map.nodes.map((n) => [n.id, n.newDegree])).toEqual([
-      ['technique-1', 1],
-      ['implementation-1', 1],
-      ['documentation-1', 0],
-      ['technique-2', 0],
-    ])
-  })
-
-  it('它應該在同一對節點的兩條關係有一條是新的時候，把那條線算新的，新關係數只算那一條', () => {
-    const map = buildHomeGraphMap(
-      dto({
-        edges: [
-          edge('technique-1', 'implementation-1', 'usedBy', '2026-10-02 00:00:00'),
-          edge('implementation-1', 'technique-1', 'subjectOfProject', '2026-11-28 00:00:00'),
-        ],
-      }),
-      NOW,
-    )!
-
-    expect(map.edges).toHaveLength(1)
-    expect(map.edges[0]).toMatchObject({ about: true, isNew: true })
-    expect(map.newRelationCount).toBe(1)
-    expect(map.relationCount).toBe(2)
-  })
-
-  it('它應該在舊後端沒有關係的 added_at 時一條新關係都不標', () => {
-    const map = buildHomeGraphMap(dto(), NOW)!
-    expect(map.edges.every((e) => !e.isNew)).toBe(true)
-    expect(map.newRelationCount).toBe(0)
-  })
-
-  it('它應該依 added_at 標出新收錄的節點', () => {
-    const map = buildHomeGraphMap(
-      dto({
-        nodes: [
-          node('technique-1', 10, 20, { added_at: '2026-11-20 08:00:00' }),
-          node('implementation-1', 110, 20, { added_at: null }),
-          node('documentation-1', 60, 80),
-        ],
-      }),
-      NOW,
-    )!
-    expect(map.nodes.map((n) => n.isNew)).toEqual([true, false, false])
-  })
-})
-
-describe('isNewEntry', () => {
-  it.each([
-    ['剛好 30 天前', '2026-11-01 00:00:00', true],
-    ['30 天又 1 秒前', '2026-10-31 23:59:59', false],
-    ['昨天', '2026-11-30 12:00:00', true],
-    ['首次匯入的基準日', '2026-10-02 00:00:00', false],
-    ['比現在還晚（時鐘誤差）', '2026-12-01 03:00:00', true],
-    ['ISO 的 T 分隔', '2026-11-30T12:00:00', true],
-  ])('它應該把%s判斷成 %s', (name, addedAt, expected) => {
-    expect(isNewEntry(addedAt, NOW)).toBe(expected)
-  })
-
-  it('它應該把後端的時間當 UTC 讀（30 天整的邊界不受瀏覽器時區影響）', () => {
-    // 2026-11-01 00:00:00 UTC 剛好 30 天；當成台灣時間讀會變成 30 天又 8 小時
-    expect(isNewEntry('2026-11-01 00:00:00', NOW)).toBe(true)
-    expect(isNewEntry('2026-11-01 00:00:00', NOW + 1000)).toBe(false)
-  })
-
-  it.each([
-    ['null', null],
-    ['undefined', undefined],
-    ['空字串', ''],
-    ['只有日期', '2026-11-30'],
-    ['帶時區', '2026-11-30T12:00:00+08:00'],
-    ['不是日期', 'yesterday'],
-    ['數字長得像但不合法', '2026-13-45 99:99:99'],
-  ])('它應該把%s當成不是新收錄', (name, addedAt) => {
-    expect(isNewEntry(addedAt as string | null | undefined, NOW)).toBe(false)
-  })
-})
-
-describe('fitScale', () => {
-  it('它應該在畫布夠高時讓寬度吃滿', () => {
-    expect(fitScale(400, 200, 100)).toBe(2)
-  })
-
-  it('它應該在寬度吃滿會超過最高高度時改由高度決定', () => {
-    expect(fitScale(1070, 628.76, 542.3)).toBeCloseTo(MAX_STAGE_HEIGHT_PX / 542.3)
-  })
-
-  it('它應該在畫布還沒有寬度時回 0（還不畫）', () => {
-    expect(fitScale(0, 200, 100)).toBe(0)
-  })
-})
-
-describe('routeHighlight', () => {
-  const map = buildHomeGraphMap(dto(), NOW)!
-  const route = {
-    found: true,
-    nodes: [
-      { id: 'documentation-1', type: 'documentation' as const, label: 'd' },
-      { id: 'technique-1', type: 'technique' as const, label: 't' },
+const dto = (): GraphDto => ({
+  nodes: [
+    node('implementation-1', at(100, 0)),
+    node('implementation-2', at(100, 180)),
+    node('technique-1', at(200, 90)),
+    node('technique-2', at(200, 270)),
+    node('documentation-1', at(300, 45), { subtype: 'post' }),
+    // 引用文件：後端給 null，首頁不畫
+    node('documentation-2', { x: null, y: null }, { subtype: 'sourcesite', url: 'https://example.com/d' }),
+  ],
+  edges: [
+    edge('implementation-1', 'technique-1'),
+    edge('implementation-2', 'technique-2'),
+    edge('documentation-1', 'technique-1', 'about'),
+    edge('documentation-2', 'technique-1', 'specs'),
+  ],
+  layout: {
+    width: 640,
+    height: 640,
+    center: { x: CX, y: CY },
+    rings: [
+      { type: 'implementation', r: 100 },
+      { type: 'technique', r: 200 },
+      { type: 'documentation', r: 300 },
     ],
-    edges: [
-      {
-        source: 'documentation-1',
-        target: 'technique-1',
-        predicate: 'specs',
-        label: null,
-        relation_id: null,
-        storedDirection: 'forward' as const,
-        hasDefinedReverse: true,
-      },
-    ],
+  },
+})
+const build = (d = dto()) => buildHomeGraphMap(d)!
+
+describe('buildHomeGraphMap：資料能不能畫', () => {
+  it('它應該照後端的版面整理出圈、節點與邊，座標改成以圓心為原點', () => {
+    const m = build()
+    expect(m.rings.map((r) => r.type)).toEqual(['implementation', 'technique', 'documentation'])
+    expect(m.nodes.map((n) => n.id)).toEqual([
+      'implementation-1',
+      'implementation-2',
+      'technique-1',
+      'technique-2',
+      'documentation-1',
+    ])
+    const top = m.nodes.find((n) => n.id === 'implementation-1')!
+    expect(top.dx).toBeCloseTo(0)
+    expect(top.dy).toBeCloseTo(-100)
+  })
+
+  it('它應該略過座標是 null 的節點（引用文件），連到它的邊也不畫', () => {
+    const m = build()
+    expect(m.nodes.some((n) => n.id === 'documentation-2')).toBe(false)
+    expect(m.edges).toHaveLength(3)
+    expect(m.neighbors.get('technique-1')).toEqual(new Set(['implementation-1', 'documentation-1']))
+  })
+
+  it.each([
+    ['沒有 layout（舊後端）', (d: GraphDto) => delete d.layout],
+    ['layout 是 null（版面排失敗）', (d: GraphDto) => (d.layout = null)],
+    ['圓心不是數字', (d: GraphDto) => (d.layout!.center = { x: NaN, y: 1 })],
+    ['沒有圓心', (d: GraphDto) => delete (d.layout as { center?: unknown }).center],
+    ['圈不是陣列', (d: GraphDto) => ((d.layout as { rings: unknown }).rings = null)],
+    ['沒有圈', (d: GraphDto) => (d.layout!.rings = [])],
+    ['圈的半徑都無效', (d: GraphDto) => (d.layout!.rings = [{ type: 'technique', r: 0 }, { type: 'technique', r: NaN }])],
+    ['圈的類別不認得', (d: GraphDto) => (d.layout!.rings = [{ type: 'bogus' as never, r: 100 }])],
+    ['每個節點都沒有座標', (d: GraphDto) => d.nodes.forEach((n) => ((n.x = null), (n.y = null)))],
+    ['舊後端的節點沒有 x、y 欄位', (d: GraphDto) => d.nodes.forEach((n) => (delete n.x, delete n.y))],
+  ])('它應該在%s時回 null，不畫圖', (caseName, mutate) => {
+    const d = dto()
+    mutate(d)
+    expect(buildHomeGraphMap(d)).toBeNull()
+  })
+
+  it('它應該略過座標不是有限數字、active 為 false、類別沒有對應圈的節點', () => {
+    const d = dto()
+    d.nodes.push(
+      node('technique-3', { x: Infinity, y: 5 }),
+      node('technique-4', { x: 'oops' as never, y: 5 }),
+      node('documentation-3', at(300, 90), { active: false }),
+    )
+    d.layout!.rings = d.layout!.rings.filter((r) => r.type !== 'documentation')
+    const m = build(d)
+    expect(m.nodes.map((n) => n.id)).toEqual(['implementation-1', 'implementation-2', 'technique-1', 'technique-2'])
+  })
+
+  it('它應該把圈依半徑由內到外排好，不管後端給的順序', () => {
+    const d = dto()
+    d.layout!.rings.reverse()
+    expect(build(d).rings.map((r) => r.r)).toEqual([100, 200, 300])
+  })
+
+  it('它應該丟掉自己連自己、兩端有一端不在圖上、同一對節點重複的邊', () => {
+    const d = dto()
+    d.edges.push(edge('technique-1', 'technique-1'), edge('technique-1', 'implementation-1', 'usedBy'), edge('x-1', 'technique-1'))
+    expect(build(d).edges).toHaveLength(3)
+  })
+
+  it('它應該只用畫得出來的邊算節點大小，8 條封頂', () => {
+    const m = build()
+    const t1 = m.nodes.find((n) => n.id === 'technique-1')!
+    expect(t1.degree).toBe(2)
+    expect(nodeRadiusPx(2)).toBeCloseTo(4.8)
+    expect(nodeRadiusPx(99)).toBe(nodeRadiusPx(8))
+  })
+})
+
+describe('fitGeometry：縮放', () => {
+  const m = build()
+  it('它應該在容器寬度 0（還沒量到）時回 null', () => {
+    expect(fitGeometry(m, 0)).toBeNull()
+    expect(fitGeometry(m, NaN)).toBeNull()
+    expect(fitGeometry(m, -5)).toBeNull()
+  })
+
+  it('它應該在手機寬度吃滿容器、不畫節點名稱、最外圈連同留白剛好放進容器', () => {
+    const g = fitGeometry(m, 390)!
+    expect(g.size).toBe(390)
+    expect(g.labelsOn).toBe(false)
+    expect(g.outerRoom).toBe(0)
+    expect(g.cx).toBe(195)
+    expect(300 * g.scale + EDGE_PAD_PX).toBeCloseTo(195)
+  })
+
+  it('它應該在桌機寬度最高 MAX_STAGE_PX，最外圈外面留名稱的空間', () => {
+    const g = fitGeometry(m, 1120)!
+    expect(g.size).toBe(MAX_STAGE_PX)
+    expect(g.labelsOn).toBe(true)
+    expect(300 * g.scale + EDGE_PAD_PX + OUTER_LABEL_ROOM_PX).toBeCloseTo(MAX_STAGE_PX / 2)
+  })
+
+  it('它應該在剛好到 LABELS_MIN_STAGE_PX 時畫名稱、差 1px 不畫', () => {
+    expect(fitGeometry(m, LABELS_MIN_STAGE_PX)!.labelsOn).toBe(true)
+    expect(fitGeometry(m, LABELS_MIN_STAGE_PX - 1)!.labelsOn).toBe(false)
+  })
+})
+
+describe('placeRings：圈名', () => {
+  it('它應該把圈名放在圈上相鄰節點隔得最開的那一段正中間', () => {
+    const m = build()
+    const g = fitGeometry(m, 390)!
+    // 實作圈兩個節點在 0 度與 180 度，最開的一段從 0 度開始（先到先得），正中間是 90 度＝正右方
+    const impl = placeRings(m, g).find((r) => r.type === 'implementation')!
+    expect(impl.labelX).toBeCloseTo(g.cx + impl.r)
+    expect(impl.labelY).toBeCloseTo(g.cy)
+  })
+
+  it('它應該在圈上只有一個節點時把圈名放在它的正對面', () => {
+    const d = dto()
+    d.nodes = d.nodes.filter((n) => n.id !== 'implementation-2')
+    const m = build(d)
+    const g = fitGeometry(m, 390)!
+    const impl = placeRings(m, g).find((r) => r.type === 'implementation')!
+    expect(impl.labelX).toBeCloseTo(g.cx)
+    expect(impl.labelY).toBeCloseTo(g.cy + impl.r)
+  })
+
+  it('它應該在圈上沒有節點（只剩別圈有畫得出來的）時把圈名放正上方', () => {
+    const d = dto()
+    d.nodes = d.nodes.filter((n) => n.type !== 'implementation')
+    const m = build(d)
+    const g = fitGeometry(m, 390)!
+    const impl = placeRings(m, g).find((r) => r.type === 'implementation')!
+    expect(impl.labelX).toBeCloseTo(g.cx)
+    expect(impl.labelY).toBeCloseTo(g.cy - impl.r)
+  })
+})
+
+describe('placeNodeLabels：節點名稱', () => {
+  const measure = (t: string) => Array.from(t).length * 13
+  const run = (m: HomeGraphMap, width: number, visible?: Set<string>) => {
+    const g = fitGeometry(m, width)!
+    const nodes = placeNodes(m, g)
+    return placeNodeLabels({ map: m, g, nodes, visibleIds: visible ?? new Set(nodes.map((n) => n.id)), measure })
   }
 
-  it('它應該回傳路線上的節點與邊（邊不分方向）', () => {
-    const lit = routeHighlight(route, map)!
-    expect([...lit.nodes]).toEqual(['documentation-1', 'technique-1'])
-    expect(lit.edges.has(edgeKey('technique-1', 'documentation-1'))).toBe(true)
+  it('它應該在窄的容器（手機）不畫任何節點名稱', () => {
+    expect(run(build(), 390)).toEqual([])
   })
 
-  it('它應該在沒有路線、沒找到或路線上的站都不在圖上時回 null', () => {
-    expect(routeHighlight(null, map)).toBeNull()
-    expect(routeHighlight({ ...route, found: false }, map)).toBeNull()
-    expect(routeHighlight({ ...route, nodes: [{ id: 'technique-9', type: 'technique', label: 'x' }] }, map)).toBeNull()
+  it('它應該只畫 visibleIds 裡的節點', () => {
+    const ls = run(build(), 1200, new Set(['technique-1']))
+    expect(ls.map((l) => l.id)).toEqual(['technique-1'])
   })
-})
 
-describe('placeMapLabels', () => {
-  const measure = (s: string) => Array.from(s).length * 7
-  const hubs = dto({
-    nodes: [
-      node('technique-1', 100, 50),
-      ...Array.from({ length: 5 }, (v, i) => node(`implementation-${i + 1}`, 20 + i * 40, 90)),
-      node('documentation-1', 190, 10, { added_at: '2026-11-30 00:00:00' }),
-    ],
-    edges: Array.from({ length: 5 }, (v, i) => edge('technique-1', `implementation-${i + 1}`)),
+  it('它應該讓右半邊的名稱靠左對齊往右長、左半邊的翻過來靠右對齊往左長，文字不會倒著', () => {
+    const ls = run(build(), 1200)
+    const right = ls.find((l) => l.id === 'technique-1')! // 3 點鐘方向
+    const left = ls.find((l) => l.id === 'technique-2')! // 9 點鐘方向
+    expect(right.anchor).toBe('start')
+    expect(right.rotate).toBeCloseTo(0)
+    expect(left.anchor).toBe('end')
+    expect(left.rotate).toBeCloseTo(0)
+    // 任何方向的名稱都不會倒著
+    for (const l of ls) expect(Math.abs(l.rotate)).toBeLessThanOrEqual(90.0001)
   })
-  const map = buildHomeGraphMap(hubs, NOW)!
 
-  it('它應該平常只標樞紐與新收錄，而且名稱都在畫布裡', () => {
-    const labels = placeMapLabels({ map, scale: 2, activeId: null, priorityIds: [], measure })
-
-    expect(labels.map((l) => l.id).sort()).toEqual(['documentation-1', 'technique-1'])
-    for (const l of labels) {
-      expect(l.x).toBeGreaterThanOrEqual(0)
-      expect(l.x).toBeLessThanOrEqual(map.width)
-      expect(l.role).toBe('plain')
+  it('它應該讓名稱從節點往圈外長：起點比節點離圓心更遠', () => {
+    const m = build()
+    const g = fitGeometry(m, 1200)!
+    const nodes = placeNodes(m, g)
+    const ls = placeNodeLabels({ map: m, g, nodes, visibleIds: new Set(nodes.map((n) => n.id)), measure })
+    expect(ls.length).toBe(nodes.length)
+    for (const l of ls) {
+      const n = nodes.find((x) => x.id === l.id)!
+      expect(Math.hypot(l.x - g.cx, l.y - g.cy)).toBeGreaterThan(Math.hypot(n.x - g.cx, n.y - g.cy))
     }
   })
 
-  it('它應該讓正在看的節點一定標名，鄰居排在平常的名稱前面', () => {
-    const labels = placeMapLabels({
-      map,
-      scale: 2,
-      activeId: 'implementation-1',
-      priorityIds: ['technique-1'],
-      measure,
-    })
-
-    expect(labels[0]).toMatchObject({ id: 'implementation-1', role: 'act' })
-    expect(labels[1]).toMatchObject({ id: 'technique-1', role: 'nb' })
+  it('它應該把長名稱截成放得進空隙的長度', () => {
+    const d = dto()
+    d.nodes[2]!.label = '一二三四五六七八九十一二三四五六七八九十'
+    const ls = run(build(d), 1200)
+    const t = ls.find((l) => l.id === 'technique-1')!
+    expect(t.text.endsWith('…')).toBe(true)
+    expect(measure(t.text)).toBeLessThan(measure(d.nodes[2]!.label))
   })
 
-  it('它應該在名稱放不下時只硬擺正在看的節點，夾進畫布', () => {
-    const wide = (s: string) => (s === 'implementation-1' ? 380 : Array.from(s).length * 7)
-    const labels = placeMapLabels({ map, scale: 2, activeId: 'implementation-1', priorityIds: [], measure: wide })
-    const act = labels.find((l) => l.id === 'implementation-1')!
+  it('它應該在圈跟圈之間放不下三個字時不畫那一圈的名稱', () => {
+    const d = dto()
+    // 實作圈與技術圈只隔 8pt
+    d.layout!.rings = [
+      { type: 'implementation', r: 100 },
+      { type: 'technique', r: 108 },
+      { type: 'documentation', r: 1000 },
+    ]
+    const ls = run(build(d), 1200)
+    expect(ls.some((l) => l.id.startsWith('implementation'))).toBe(false)
+  })
+})
 
-    expect(act.anchor).toBe('start')
-    expect(act.x).toBeGreaterThanOrEqual(0)
-    expect(act.x * 2 + 380).toBeLessThanOrEqual(map.width * 2 + 0.001)
+describe('路線與選取的範圍', () => {
+  const m = build()
+  it('它應該在選取時留下自己、鄰居、碰到自己的線，id 不在圖上回 null', () => {
+    const s = selectionScope(m, 'technique-1')!
+    expect(s.nodes).toEqual(new Set(['technique-1', 'implementation-1', 'documentation-1']))
+    expect(s.edges).toEqual(new Set([edgeKey('implementation-1', 'technique-1'), edgeKey('documentation-1', 'technique-1')]))
+    expect(selectionScope(m, 'documentation-2')).toBeNull()
+    expect(selectionScope(m, null)).toBeNull()
   })
 
-  it('它應該在比例是 0（畫布還沒量到寬度）時不擺任何名稱', () => {
-    expect(placeMapLabels({ map, scale: 0, activeId: null, priorityIds: [], measure })).toEqual([])
+  it('它應該讓路線只算圖上畫得出來的節點，沒找到路線或沒有節點回 null', () => {
+    const route = {
+      found: true,
+      nodes: [
+        { id: 'documentation-1', type: 'documentation' as const, label: 'a' },
+        { id: 'documentation-2', type: 'documentation' as const, label: 'b' },
+      ],
+      edges: [],
+    }
+    expect(routeHighlight(route, m)!.nodes).toEqual(new Set(['documentation-1']))
+    expect(routeHighlight({ ...route, found: false }, m)).toBeNull()
+    expect(routeHighlight({ found: true, nodes: [], edges: [] }, m)).toBeNull()
+    expect(routeHighlight(null, m)).toBeNull()
   })
 })
