@@ -1,0 +1,656 @@
+{
+ "nodes": [
+  {
+   "id": "documentation-8",
+   "type": "documentation",
+   "label": "AI agent 的跨 session 記憶與記憶過時：研究與做法整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-9",
+   "type": "documentation",
+   "label": "Liu等〈Lost in the Middle〉",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://arxiv.org/abs/2307.03172",
+   "active": true
+  },
+  {
+   "id": "documentation-28",
+   "type": "documentation",
+   "label": "AI agent 的四層與 hook：概念問答整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-29",
+   "type": "documentation",
+   "label": "Claude Code〈Hooks reference〉",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://code.claude.com/docs/en/hooks",
+   "active": true
+  },
+  {
+   "id": "documentation-35",
+   "type": "documentation",
+   "label": "文章列表與內頁放哪些資訊：讀者資訊行為研究整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-36",
+   "type": "documentation",
+   "label": "Wilson〈Models in information behaviour research〉（1999）",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://informationr.net/tdw/publ/1999JDoc.html",
+   "active": true
+  },
+  {
+   "id": "documentation-57",
+   "type": "documentation",
+   "label": "繁體中文網頁長文排版：行高、字級、行長與段距的依據整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-58",
+   "type": "documentation",
+   "label": "W3C〈Requirements for Chinese Text Layout〉（clreq）",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://www.w3.org/TR/clreq/",
+   "active": true
+  },
+  {
+   "id": "documentation-77",
+   "type": "documentation",
+   "label": "未公開",
+   "created_at": null,
+   "subtype": null,
+   "url": null,
+   "active": false
+  },
+  {
+   "id": "documentation-78",
+   "type": "documentation",
+   "label": "未公開",
+   "created_at": null,
+   "subtype": null,
+   "url": null,
+   "active": false
+  },
+  {
+   "id": "documentation-85",
+   "type": "documentation",
+   "label": "前端建置工具與部署概念問答整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-86",
+   "type": "documentation",
+   "label": "Laravel Sanctum（Laravel 13.x文件）",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://laravel.com/docs/13.x/sanctum",
+   "active": true
+  },
+  {
+   "id": "documentation-87",
+   "type": "documentation",
+   "label": "OWASP HTML5 Security Cheat Sheet",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html",
+   "active": true
+  },
+  {
+   "id": "documentation-88",
+   "type": "documentation",
+   "label": "IETF草案：OAuth 2.0 for Browser-Based Applications",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps",
+   "active": true
+  },
+  {
+   "id": "documentation-89",
+   "type": "documentation",
+   "label": "Public Suffix List",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://publicsuffix.org/list/public_suffix_list.dat",
+   "active": true
+  },
+  {
+   "id": "documentation-90",
+   "type": "documentation",
+   "label": "Vue Router：不同的歷史模式",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://router.vuejs.org/guide/essentials/history-mode.html",
+   "active": true
+  },
+  {
+   "id": "documentation-91",
+   "type": "documentation",
+   "label": "Netlify：Rewrites and proxies",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/",
+   "active": true
+  },
+  {
+   "id": "documentation-92",
+   "type": "documentation",
+   "label": "Vercel：vercel.json設定",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://vercel.com/docs/project-configuration/vercel-json",
+   "active": true
+  },
+  {
+   "id": "documentation-93",
+   "type": "documentation",
+   "label": "Cloudflare Pages：Serving Pages",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://developers.cloudflare.com/pages/configuration/serving-pages/",
+   "active": true
+  },
+  {
+   "id": "documentation-94",
+   "type": "documentation",
+   "label": "Cloudflare Workers：Single Page Application",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/",
+   "active": true
+  },
+  {
+   "id": "documentation-95",
+   "type": "documentation",
+   "label": "spa-github-pages",
+   "created_at": null,
+   "subtype": "repository",
+   "url": "https://github.com/rafgraph/spa-github-pages",
+   "active": true
+  },
+  {
+   "id": "documentation-96",
+   "type": "documentation",
+   "label": "Vercel：Fair Use Guidelines",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://vercel.com/docs/limits/fair-use-guidelines",
+   "active": true
+  },
+  {
+   "id": "documentation-97",
+   "type": "documentation",
+   "label": "Netlify：Credit-based pricing plans",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/",
+   "active": true
+  },
+  {
+   "id": "documentation-98",
+   "type": "documentation",
+   "label": "Netlify：Legacy pricing plans",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-legacy-plans/legacy-pricing-plans/",
+   "active": true
+  },
+  {
+   "id": "documentation-99",
+   "type": "documentation",
+   "label": "Cloudflare Pages：Limits",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://developers.cloudflare.com/pages/platform/limits/",
+   "active": true
+  },
+  {
+   "id": "documentation-100",
+   "type": "documentation",
+   "label": "Cloudflare Pages Functions：Pricing",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://developers.cloudflare.com/pages/functions/pricing/",
+   "active": true
+  },
+  {
+   "id": "documentation-101",
+   "type": "documentation",
+   "label": "React：Creating a React App",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://react.dev/learn/creating-a-react-app",
+   "active": true
+  },
+  {
+   "id": "documentation-102",
+   "type": "documentation",
+   "label": "Next.js 16公告",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://nextjs.org/blog/next-16",
+   "active": true
+  },
+  {
+   "id": "documentation-103",
+   "type": "documentation",
+   "label": "Next.js：Turbopack",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://nextjs.org/docs/app/api-reference/turbopack",
+   "active": true
+  },
+  {
+   "id": "documentation-104",
+   "type": "documentation",
+   "label": "Vercel：NuxtLabs joins Vercel",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://vercel.com/blog/nuxtlabs-joins-vercel",
+   "active": true
+  },
+  {
+   "id": "documentation-105",
+   "type": "documentation",
+   "label": "Nuxt：Introduction",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://nuxt.com/docs/4.x/getting-started/introduction",
+   "active": true
+  },
+  {
+   "id": "documentation-106",
+   "type": "documentation",
+   "label": "Nuxt：Configuration（builder）",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://nuxt.com/docs/4.x/api/nuxt-config",
+   "active": true
+  },
+  {
+   "id": "documentation-107",
+   "type": "documentation",
+   "label": "State of JS 2025：Build Tools",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://2025.stateofjs.com/en-US/libraries/build-tools/",
+   "active": true
+  },
+  {
+   "id": "documentation-108",
+   "type": "documentation",
+   "label": "DevClass：State of JS 2025調查報導",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://www.devclass.com/development/2026/02/10/javascript-survey-reveals-gripes-against-date-handling-webpack-and-nextjs-and-that-typescript-has-won/4090262",
+   "active": true
+  },
+  {
+   "id": "documentation-109",
+   "type": "documentation",
+   "label": "Vite 8公告",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://vite.dev/blog/announcing-vite8",
+   "active": true
+  },
+  {
+   "id": "documentation-110",
+   "type": "documentation",
+   "label": "Vite：Why Vite",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://vite.dev/guide/why",
+   "active": true
+  },
+  {
+   "id": "documentation-111",
+   "type": "documentation",
+   "label": "React部落格：Why did we build React?（2013-06-05）",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://legacy.reactjs.org/blog/2013/06/05/why-react.html",
+   "active": true
+  },
+  {
+   "id": "documentation-112",
+   "type": "documentation",
+   "label": "首頁知識網路採用節點連結圖：設計決策紀錄",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-113",
+   "type": "documentation",
+   "label": "Halasz, F. & Moran, T.P. (1982). Analogy Considered Harmful. CHI '82, pp. 383–386",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://doi.org/10.1145/800049.801816",
+   "active": true
+  },
+  {
+   "id": "documentation-122",
+   "type": "documentation",
+   "label": "技術標誌與商標：各家官方政策整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-123",
+   "type": "documentation",
+   "label": "台灣《商標法》第36條（全國法規資料庫）",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=J0070001&flno=36",
+   "active": true
+  },
+  {
+   "id": "documentation-137",
+   "type": "documentation",
+   "label": "Claude Code 協作開發的省 token 機制盤點",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-138",
+   "type": "documentation",
+   "label": "Formal Architecture Descriptors as Navigation Primitives for AI Coding Agents（arXiv 2604.13108）",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://arxiv.org/abs/2604.13108",
+   "active": true
+  },
+  {
+   "id": "documentation-142",
+   "type": "documentation",
+   "label": "網頁介面動態設計：時長、曲線與適用範圍整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-143",
+   "type": "documentation",
+   "label": "NN/g〈Executing UX Animations: Duration and Motion Characteristics〉",
+   "created_at": null,
+   "subtype": "document",
+   "url": "https://www.nngroup.com/articles/animation-duration/",
+   "active": true
+  }
+ ],
+ "edges": [
+  {
+   "source": "documentation-8",
+   "target": "documentation-9",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-28",
+   "target": "documentation-29",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-35",
+   "target": "documentation-36",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-57",
+   "target": "documentation-58",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-86",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-87",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-88",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-89",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-90",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-91",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-92",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-93",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-94",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-95",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-96",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-97",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-98",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-99",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-100",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-101",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-102",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-103",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-104",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-105",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-106",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-107",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-108",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-109",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-110",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-85",
+   "target": "documentation-111",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-112",
+   "target": "documentation-113",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-122",
+   "target": "documentation-123",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-137",
+   "target": "documentation-138",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-142",
+   "target": "documentation-143",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  },
+  {
+   "source": "documentation-77",
+   "target": "documentation-78",
+   "predicate": "references",
+   "label": "references",
+   "relation_id": 35
+  }
+ ]
+}

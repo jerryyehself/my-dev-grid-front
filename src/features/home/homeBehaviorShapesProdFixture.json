@@ -1,0 +1,736 @@
+{
+ "nodes": [
+  {
+   "id": "documentation-19",
+   "type": "documentation",
+   "label": "AI agent 的四層與 hook：概念問答整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-18",
+   "type": "documentation",
+   "label": "AI agent 的跨 session 記憶與記憶過時：研究與做法整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-17",
+   "type": "documentation",
+   "label": "文章列表與內頁放哪些資訊：讀者資訊行為研究整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-21",
+   "type": "documentation",
+   "label": "未公開",
+   "created_at": null,
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-12",
+   "type": "documentation",
+   "label": "Vue SPA 部署到 Cloudflare Workers：設定與錯誤排除紀錄",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-13",
+   "type": "documentation",
+   "label": "前端建置工具與部署概念問答整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-14",
+   "type": "documentation",
+   "label": "首頁知識網路採用節點連結圖：設計決策紀錄",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-15",
+   "type": "documentation",
+   "label": "技術標誌與商標：各家官方政策整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-16",
+   "type": "documentation",
+   "label": "Claude Code 協作開發的省 token 機制盤點",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-22",
+   "type": "documentation",
+   "label": "網頁介面動態設計：時長、曲線與適用範圍整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "documentation-20",
+   "type": "documentation",
+   "label": "繁體中文網頁長文排版：行高、字級、行長與段距的依據整理",
+   "created_at": null,
+   "subtype": "post",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-1",
+   "type": "technique",
+   "label": "PHP",
+   "created_at": null,
+   "subtype": "language",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-4",
+   "type": "technique",
+   "label": "Dockerfile",
+   "created_at": null,
+   "subtype": "language",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-7",
+   "type": "technique",
+   "label": "CSS",
+   "created_at": null,
+   "subtype": "language",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-8",
+   "type": "technique",
+   "label": "laravel",
+   "created_at": null,
+   "subtype": "framework",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-10",
+   "type": "technique",
+   "label": "Vue 3",
+   "created_at": null,
+   "subtype": "framework",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-29",
+   "type": "technique",
+   "label": "Vue",
+   "created_at": null,
+   "subtype": "framework",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-36",
+   "type": "technique",
+   "label": "Nuxt",
+   "created_at": null,
+   "subtype": "framework",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-41",
+   "type": "technique",
+   "label": "react",
+   "created_at": null,
+   "subtype": "framework",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-44",
+   "type": "technique",
+   "label": "visualization",
+   "created_at": null,
+   "subtype": "packagetool",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-45",
+   "type": "technique",
+   "label": "vite",
+   "created_at": null,
+   "subtype": "packagetool",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-46",
+   "type": "technique",
+   "label": "github-pages",
+   "created_at": null,
+   "subtype": "packagetool",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "technique-47",
+   "type": "technique",
+   "label": "Claude Code",
+   "created_at": null,
+   "subtype": "assistant",
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-1",
+   "type": "implementation",
+   "label": "my-dev-grid",
+   "created_at": "2025-06-11",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-2",
+   "type": "implementation",
+   "label": "my-dev-grid-front",
+   "created_at": "2026-06-09",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-4",
+   "type": "implementation",
+   "label": "isbn-scanner",
+   "created_at": "2025-12-26",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-5",
+   "type": "implementation",
+   "label": "Laravel-LearningLibrary",
+   "created_at": "2022-04-18",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-6",
+   "type": "implementation",
+   "label": "bulletin-api",
+   "created_at": "2024-06-15",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-7",
+   "type": "implementation",
+   "label": "business-card-generator",
+   "created_at": "2025-02-27",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-9",
+   "type": "implementation",
+   "label": "vue-exercise",
+   "created_at": "2022-01-03",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-11",
+   "type": "implementation",
+   "label": "api-demo",
+   "created_at": "2022-05-24",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-12",
+   "type": "implementation",
+   "label": "laravel-demo",
+   "created_at": "2022-05-06",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-13",
+   "type": "implementation",
+   "label": "marqee-maker",
+   "created_at": "2022-01-18",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-14",
+   "type": "implementation",
+   "label": "shorturl",
+   "created_at": "2021-12-06",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-15",
+   "type": "implementation",
+   "label": "leetcode-practice",
+   "created_at": "2024-07-23",
+   "subtype": null,
+   "url": null,
+   "active": true
+  },
+  {
+   "id": "implementation-17",
+   "type": "implementation",
+   "label": "laravel-migration-visualizer",
+   "created_at": "2026-09-29",
+   "subtype": null,
+   "url": null,
+   "active": true
+  }
+ ],
+ "edges": [
+  {
+   "source": "documentation-13",
+   "target": "technique-45",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-13",
+   "target": "technique-36",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-13",
+   "target": "technique-8",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-13",
+   "target": "technique-29",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-13",
+   "target": "technique-46",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-13",
+   "target": "technique-41",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-12",
+   "target": "technique-10",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-12",
+   "target": "technique-45",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-14",
+   "target": "technique-44",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-21",
+   "target": "technique-8",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-21",
+   "target": "technique-1",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-21",
+   "target": "technique-4",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-19",
+   "target": "technique-47",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-22",
+   "target": "technique-7",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-22",
+   "target": "technique-29",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-20",
+   "target": "technique-7",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "documentation-18",
+   "target": "technique-47",
+   "predicate": "about",
+   "label": "about",
+   "relation_id": 18
+  },
+  {
+   "source": "technique-8",
+   "target": "implementation-11",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-1",
+   "target": "implementation-11",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-1",
+   "target": "implementation-13",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-8",
+   "target": "implementation-13",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-29",
+   "target": "implementation-13",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-1",
+   "target": "implementation-14",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-8",
+   "target": "implementation-14",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-29",
+   "target": "implementation-9",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-10",
+   "target": "implementation-7",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-29",
+   "target": "implementation-7",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-1",
+   "target": "implementation-5",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-7",
+   "target": "implementation-2",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-29",
+   "target": "implementation-2",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-7",
+   "target": "implementation-4",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-29",
+   "target": "implementation-14",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-1",
+   "target": "implementation-15",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-8",
+   "target": "implementation-5",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-7",
+   "target": "implementation-17",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-41",
+   "target": "implementation-17",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-45",
+   "target": "implementation-17",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-8",
+   "target": "implementation-12",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-1",
+   "target": "implementation-12",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-1",
+   "target": "implementation-1",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-8",
+   "target": "implementation-1",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-10",
+   "target": "implementation-4",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-29",
+   "target": "implementation-4",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-1",
+   "target": "implementation-6",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-7",
+   "target": "implementation-6",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-8",
+   "target": "implementation-6",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-7",
+   "target": "implementation-1",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-10",
+   "target": "implementation-14",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-45",
+   "target": "implementation-2",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-7",
+   "target": "implementation-7",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-36",
+   "target": "implementation-7",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-10",
+   "target": "implementation-2",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-29",
+   "target": "implementation-12",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-4",
+   "target": "implementation-1",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-10",
+   "target": "implementation-13",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-47",
+   "target": "implementation-1",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-47",
+   "target": "implementation-2",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  },
+  {
+   "source": "technique-47",
+   "target": "implementation-17",
+   "predicate": "usedBy",
+   "label": "usedBy",
+   "relation_id": 4
+  }
+ ]
+}

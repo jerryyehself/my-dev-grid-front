@@ -4,7 +4,7 @@ import type { Project, ProjectTechnique } from '@/api/projects'
 // 分組照後端的技術子類（scope），不再手動維護 tag → 分類對照表。舊的對照表會漏（新 tag 一律
 // 掉進「其他」），也分錯過（Vue 被放在「語言」、laravel 放在「套件」）。2026-09-30 後端改成
 // 權威控制之後，類別以後端為準（使用者同意）。標籤最多四個字：左欄寬 64px，五個字會折行
-const CATEGORY_LABEL: Record<string, string> = {
+export const CATEGORY_LABEL: Record<string, string> = {
   language: '語言',
   framework: '框架',
   packagetool: '套件工具',
