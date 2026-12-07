@@ -75,6 +75,14 @@ const showRoute = computed(() => !selectedId.value && !!routeLit.value)
 
 // 名稱優先序的第一順位：選取的、滑過的、鍵盤聚焦的節點與它的鄰居（都沒有就是空的）
 const hoverId = ref<string | null>(null)
+// 只有滑鼠算「滑過」：觸控點節點時瀏覽器會補發 pointerenter、但不一定補 pointerleave，
+// 再點一次取消選取後滑過的狀態會一直卡著，那個節點與鄰居的名稱就被強制畫出
+function onPointerEnter(ev: PointerEvent, id: string) {
+  if (ev.pointerType === 'mouse') hoverId.value = id
+}
+function onPointerLeave(ev: PointerEvent, id: string) {
+  if (ev.pointerType === 'mouse' && hoverId.value === id) hoverId.value = null
+}
 const focusId = ref<string | null>(null)
 const activeIds = computed(() => {
   const id = selectedId.value ?? hoverId.value ?? focusId.value
@@ -209,14 +217,15 @@ const edgePos = (source: string, target: string) => {
             :data-node-id="n.id"
             @focus="((lastFocusId = n.id), (focusId = n.id))"
             @blur="focusId = null"
-            @mouseenter="hoverId = n.id"
-            @mouseleave="hoverId = null"
+            @pointerenter="onPointerEnter($event, n.id)"
+            @pointerleave="onPointerLeave($event, n.id)"
             @click.stop="toggle(n.id)"
             @keydown="onNodeKeydown($event, n.id)"
           >
             <circle class="hit" :cx="n.x" :cy="n.y" :r="HIT_RADIUS_PX" />
             <circle class="disc" :class="`disc-${n.type}`" :cx="n.x" :cy="n.y" :r="n.r" />
-            <circle class="focus-ring" :cx="n.x" :cy="n.y" :r="n.r + 5" />
+            <circle class="mark-ring" :cx="n.x" :cy="n.y" :r="n.r + 3" />
+            <circle class="focus-ring" :cx="n.x" :cy="n.y" :r="n.r + 6" />
           </g>
         </g>
         <g aria-hidden="true">
@@ -304,10 +313,17 @@ const edgePos = (source: string, target: string) => {
   cursor: pointer;
   outline: none;
 }
-.node.is-selected .disc,
-.node.is-route .disc {
+/* 選取與路線的外框畫在節點外面（r+3），不壓在節點邊上：壓在節點上時，淺色主題的強調色對文件節點的底色
+   對比只有 1.2:1，看不出來 */
+.mark-ring {
+  display: none;
+  fill: none;
   stroke: var(--text-accent);
   stroke-width: 2px;
+}
+.node.is-selected .mark-ring,
+.node.is-route .mark-ring {
+  display: block;
 }
 /* 焦點框不做動畫，鍵盤聚焦時直接出現 */
 .focus-ring {

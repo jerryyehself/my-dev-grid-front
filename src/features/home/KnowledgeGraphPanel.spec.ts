@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { GraphDto, GraphNodeDto, GraphPathDto } from '@/api/graph'
+import graphDemoFixture from '@/data/graphDemoFixture.json'
 import KnowledgeGraphPanel from './KnowledgeGraphPanel.vue'
 
 const CX = 500
@@ -147,30 +148,53 @@ describe('首頁網路圖：同心圓、只能看', () => {
 })
 
 describe('首頁網路圖：沒有版面時', () => {
+  // 載入成功、但後端沒排好版面（loadError 是 null）：一句說明，有原因、有怎麼辦
   it.each([
     ['layout 是 null', (d: GraphDto) => (d.layout = null)],
     ['舊後端沒有 layout', (d: GraphDto) => delete d.layout],
     ['沒有圈', (d: GraphDto) => (d.layout!.rings = [])],
-  ])('它應該在%s時不畫圖、顯示一句說明、頁面不壞', async (caseName, mutate) => {
+  ])('它應該在%s、沒有載入錯誤時不畫圖、只顯示一句說明、沒有錯誤提示框', async (caseName, mutate) => {
     const d = withLayout()
     mutate(d)
     const { wrapper } = await mountPanel(d)
     expect(wrapper.find('svg').exists()).toBe(false)
-    expect(wrapper.text()).toBe('知識網路圖暫時無法顯示，稍後重新整理再試一次。')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.text()).toBe('知識網路圖暫時無法顯示：版面還沒排好，過一會兒重新整理再試一次。')
   })
 
-  it('它應該在載入失敗退回示範資料（沒有 layout）時，同時顯示錯誤列與這句說明', async () => {
-    const d = withLayout()
-    delete d.layout
-    const { wrapper } = await mountPanel(d, { loadError: '資料載入失敗：GET /graph 回傳 HTTP 500，下面先放示範資料。' })
-    expect(wrapper.text()).toContain('GET /graph')
-    expect(wrapper.text()).toContain('知識網路圖暫時無法顯示')
+  // 載入失敗的真實組合：fetchGraphOrDemo 退回的示範資料快照沒有 layout，loadError 是 describeLoadError() 的白話句
+  it('它應該在載入失敗退回示範資料快照（沒有 layout）時用面板樣式的失敗提示，不說示範資料、不再印另一句', async () => {
+    expect((graphDemoFixture as GraphDto).layout).toBeUndefined()
+    const { wrapper } = await mountPanel(graphDemoFixture as GraphDto, { loadError: '伺服器錯誤（500）' })
+
+    expect(wrapper.find('svg').exists()).toBe(false)
+    const alert = wrapper.get('[role="alert"]')
+    expect(alert.text()).toContain('知識網路圖暫時載不到')
+    expect(alert.text()).toContain('資料暫時取不到，過一會兒再試一次。')
+    expect(alert.text()).toContain('重新載入')
+    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('伺服器錯誤（500）')
+    expect(wrapper.text()).not.toContain('以下是示範資料')
+    expect(wrapper.text()).not.toContain('暫時無法顯示')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+  })
+
+  it('它應該在載入失敗、白話原因是空字串時仍用面板樣式，只是沒有細節小字', async () => {
+    const { wrapper } = await mountPanel(graphDemoFixture as GraphDto, { loadError: '' })
+    expect(wrapper.get('[role="alert"]').text()).toContain('知識網路圖暫時載不到')
+    expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('以下是示範資料')
   })
 
   it('它應該在 dto 是 null 時也不壞', async () => {
     const { wrapper } = await mountPanel(null)
     expect(wrapper.find('svg').exists()).toBe(false)
     expect(wrapper.text()).toContain('暫時無法顯示')
+  })
+
+  it('它應該在 dto 是 null 又有載入錯誤時用面板樣式的失敗提示', async () => {
+    const { wrapper } = await mountPanel(null, { loadError: '連不上網路' })
+    expect(wrapper.get('[role="alert"]').text()).toContain('知識網路圖暫時載不到')
+    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('連不上網路')
   })
 })
 
@@ -267,22 +291,48 @@ describe('首頁網路圖：點節點', () => {
     expect(wrapper.findAll('.node-label')).toHaveLength(3)
   })
 
-  it('它應該滑過或聚焦的節點一定有名稱，離開後回到原本擺好的名稱', async () => {
-    const { wrapper } = await mountPanel(withLayout())
-    const labelCount = () => wrapper.findAll('.node-label').length
-    const before = labelCount()
-    for (const id of ['implementation-1', 'technique-2', 'documentation-4']) {
-      const n = wrapper.find(`[data-node-id="${id}"]`)
-      await n.trigger('mouseenter')
-      expect(wrapper.find(`[data-label-for="${id}"]`).exists()).toBe(true)
-      await n.trigger('mouseleave')
-      await n.trigger('focus')
-      expect(wrapper.find(`[data-label-for="${id}"]`).exists()).toBe(true)
-      await n.trigger('blur')
-    }
-    expect(labelCount()).toBe(before)
+  // 兩個外圈節點相隔 2 度、名稱會撞在一起：連結多的先標，另一個的名稱被略過
+  const crowded = (): GraphDto => {
+    const d = withLayout()
+    d.nodes.push(node('technique-8', at(300, 80)), node('technique-9', at(300, 82)))
+    d.edges.push(edge('technique-8', 'implementation-1'), edge('technique-8', 'implementation-2'), edge('technique-9', 'technique-1'))
+    return d
+  }
+  const hasLabel = (w: VueWrapper, id: string) => w.find(`[data-label-for="${id}"]`).exists()
+
+  it('它應該滑鼠滑過的節點一定有名稱，離開後回到原本擺好的名稱', async () => {
+    setWidth(1120)
+    const { wrapper } = await mountPanel(crowded())
+    expect(hasLabel(wrapper, 'technique-8')).toBe(true)
+    expect(hasLabel(wrapper, 'technique-9')).toBe(false)
+
+    const n = wrapper.find('[data-node-id="technique-9"]')
+    await n.trigger('pointerenter', { pointerType: 'mouse' })
+    expect(hasLabel(wrapper, 'technique-9')).toBe(true)
+    await n.trigger('pointerleave', { pointerType: 'mouse' })
+    expect(hasLabel(wrapper, 'technique-9')).toBe(false)
     // 滑過不改選取、不出現讀出列
     expect(readout(wrapper)).toBe('')
+  })
+
+  it('它應該觸控（pointerType 是 touch 或 pen）時不當成滑過，不會卡著強制畫名稱', async () => {
+    setWidth(1120)
+    const { wrapper } = await mountPanel(crowded())
+    const n = wrapper.find('[data-node-id="technique-9"]')
+    for (const pointerType of ['touch', 'pen', '']) {
+      await n.trigger('pointerenter', { pointerType })
+      expect(hasLabel(wrapper, 'technique-9')).toBe(false)
+    }
+  })
+
+  it('它應該聚焦的節點一定有名稱，失焦後回到原本擺好的名稱', async () => {
+    setWidth(1120)
+    const { wrapper } = await mountPanel(crowded())
+    const n = wrapper.find('[data-node-id="technique-9"]')
+    await n.trigger('focus')
+    expect(hasLabel(wrapper, 'technique-9')).toBe(true)
+    await n.trigger('blur')
+    expect(hasLabel(wrapper, 'technique-9')).toBe(false)
   })
 
   it('它應該移掉元件後不再聽 Esc', async () => {
@@ -389,6 +439,7 @@ describe('KnowledgeGraphPanel 的載入失敗提示', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
+  // 目前出錯時退回的快照沒有 layout（見上面），這是快照哪天補上版面時的情形：照畫，上面留「示範資料」提示框
   it('它應該在 loadError 有白話原因時顯示提示框與細節小字', async () => {
     const { wrapper } = await mountPanel(withLayout(), { loadError: '伺服器錯誤（500）' })
 

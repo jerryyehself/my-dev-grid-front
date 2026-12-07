@@ -9,6 +9,7 @@ import {
   buildHomeGraphMap,
   edgeKey,
   fitGeometry,
+  graphBlockHeight,
   labelSides,
   nodeRadiusPx,
   placeNodeLabels,
@@ -273,6 +274,16 @@ describe('fitGeometry：縮放', () => {
     expect(fitGeometry(m, OUTER_ROOM_MIN_STAGE_PX - 1)!.outerRoom).toBe(0)
   })
 
+  it('它應該圖已經畫到最寬（800px）的所有容器寬度都留名稱的空間，包括 800 到 899 這一段', () => {
+    expect(OUTER_ROOM_MIN_STAGE_PX).toBeLessThanOrEqual(MAX_STAGE_PX)
+    for (const w of [800, 801, 850, 899, 900, 1120, 4000]) {
+      const g = fitGeometry(m, w)!
+      expect(g.size).toBe(MAX_STAGE_PX)
+      expect(g.outerRoom).toBe(OUTER_LABEL_ROOM_PX)
+    }
+    for (const w of [799, 600, 390]) expect(fitGeometry(m, w)!.outerRoom).toBe(0)
+  })
+
   it('它應該用同一個版面縮放：手機與桌機的節點位置只差一個倍率', () => {
     const phone = placeNodes(m, fitGeometry(m, 390)!)
     const desk = placeNodes(m, fitGeometry(m, 1120)!)
@@ -282,6 +293,23 @@ describe('fitGeometry：縮放', () => {
       expect((p.x - gp.cx) / gp.scale).toBeCloseTo((desk[i]!.x - gd.cx) / gd.scale)
       expect((p.y - gp.cy) / gp.scale).toBeCloseTo((desk[i]!.y - gd.cy) / gd.scale)
     })
+  })
+})
+
+describe('graphBlockHeight：載入中佔位框的高度', () => {
+  const m = build()
+  it('它應該跟畫出來的圖一樣高再加上圖下面的說明與讀出列，手機與桌機都是', () => {
+    for (const w of [320, 390, 600, 799, 800, 850, 1120]) {
+      const g = fitGeometry(m, w)!
+      const h = graphBlockHeight(w)!
+      expect(h - g.height).toBeGreaterThanOrEqual(120)
+      expect(h - g.height).toBeLessThanOrEqual(130)
+    }
+  })
+
+  it('它應該在容器寬度 0（還沒量到）、NaN 時回 null', () => {
+    expect(graphBlockHeight(0)).toBeNull()
+    expect(graphBlockHeight(NaN)).toBeNull()
   })
 })
 

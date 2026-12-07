@@ -12,8 +12,12 @@ import { LABEL_MAX_WIDTH_PX, truncateLabel } from '@/features/graph/labels'
 export const MAX_STAGE_PX = 800
 /** 節點名稱的字級（px），中文標籤的下限 13px */
 export const LABEL_PX = 13
-/** 容器寬度到這個數字，圖最外圈的左右兩側才多留名稱的空間；再窄就不留，整張圖盡量放大，放不下的名稱不畫 */
-export const OUTER_ROOM_MIN_STAGE_PX = 900
+/**
+ * 圖畫到最寬（MAX_STAGE_PX）時，最外圈的左右兩側才多留名稱的空間；比這窄就不留，整張圖盡量放大，放不下的
+ * 名稱不畫。拿容器寬度跟它比，所以容器寬 800px 以上（圖正好 800 寬）都留，不會有「圖已經 800 寬、
+ * 卻沒留空間」的一段
+ */
+export const OUTER_ROOM_MIN_STAGE_PX = MAX_STAGE_PX
 /** 容器夠寬時，圖最外圈外面（左右各）留給名稱的寬度（px） */
 export const OUTER_LABEL_ROOM_PX = 110
 /** 名稱至少要有這麼多 px 的空間才畫（約三個中文字），不然截出來只剩「…」 */
@@ -183,11 +187,28 @@ export interface Geometry {
 export function fitGeometry(map: HomeGraphMap, stageWidth: number): Geometry | null {
   if (!(stageWidth > 0)) return null
   const size = Math.min(stageWidth, MAX_STAGE_PX)
-  const outerRoom = stageWidth >= OUTER_ROOM_MIN_STAGE_PX ? OUTER_LABEL_ROOM_PX : 0
+  const outerRoom = size >= OUTER_ROOM_MIN_STAGE_PX ? OUTER_LABEL_ROOM_PX : 0
   const scale = (size - 2 * outerRoom - 2 * EDGE_PAD_PX) / (2 * map.extent)
   if (!(scale > 0)) return null
   const height = 2 * map.extent * scale + 2 * EDGE_PAD_PX
   return { size, height, scale, cx: size / 2, cy: height / 2, outerRoom }
+}
+
+/**
+ * 圖下面的顏色說明一行（20）、讀出列（44）加上三塊之間兩個間距（本站 gap-2.5 是 30px）的高度（px），
+ * 載入中的佔位框要把它算進去。HomeGraphMap.vue 的版面改了要跟著改（用瀏覽器量過：手機與桌機載入前後同高）
+ */
+const BELOW_GRAPH_PX = 124
+
+/**
+ * 載入中的佔位框高度（px）：圖畫出來的高度（不管資料長怎樣，圖高就是寬度扣掉左右留的名稱空間）加上圖下面的
+ * 說明與讀出列，載入完才不會跳。容器寬度 0（還沒量到）回 null。
+ */
+export function graphBlockHeight(stageWidth: number): number | null {
+  if (!(stageWidth > 0)) return null
+  const size = Math.min(stageWidth, MAX_STAGE_PX)
+  const outerRoom = size >= OUTER_ROOM_MIN_STAGE_PX ? OUTER_LABEL_ROOM_PX : 0
+  return Math.round(size - 2 * outerRoom + BELOW_GRAPH_PX)
 }
 
 export interface PlacedNode extends MapNode {
