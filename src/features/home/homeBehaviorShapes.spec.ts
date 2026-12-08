@@ -1,18 +1,17 @@
 import { describe, it, expect } from 'vitest'
 import type { GraphDto, GraphEdgeDto, GraphNodeDto } from '@/api/graph'
 import {
-  MAX_CONVERGE_TECHNIQUES,
+  INSTANCE_SOURCE_LIMIT,
   MIN_SHAPE_ARTICLES,
+  PREFERRED_INSTANCE_SOURCES,
   buildBehaviorShapes,
-  mergeShapeEdges,
   type BehaviorShape,
   type BehaviorShapeKey,
-  type ShapeGroup,
 } from './homeBehaviorShapes'
-// 發散、交會：正式站 2026-12-07 的 /api/graph（v1.5.0）加 my-dev-grid#270 的 3 條 Claude Code usedBy，
+// 延伸應用、常用技術：正式站 2026-12-07 的 /api/graph（v1.5.0）加 my-dev-grid#270 的 3 條 Claude Code usedBy，
 // 只留這兩種形狀算得到的節點與邊（10 篇已發布文章加 1 篇未公開、它們談的技術、技術的實作）。
-// 匯入：本機 develop 在引文入庫後的 /api/graph（正式站還沒有 references 邊），範例文章的 26 條引文完整保留，
-// 其他文章各只留 1 條；另外留 1 條未公開文件的引用邊，測它不算數。
+// 整理資料：本機 develop 在引文入庫後的 /api/graph（正式站還沒有 references 邊），範例文章的 26 條引文完整保留，
+// 其他文章每種來源各留 1 條（來源種類的文章數不變）；另外留 1 條未公開文件的引用邊，測它不算數。
 import prodFixture from './homeBehaviorShapesProdFixture.json'
 import devFixture from './homeBehaviorShapesDevFixture.json'
 
@@ -30,260 +29,294 @@ function shapeOf(dto: GraphDto, key: BehaviorShapeKey): BehaviorShape {
 }
 const keysOf = (dto: GraphDto) => buildBehaviorShapes(dto).map((s) => s.key)
 
-const labelOfEntry = (shape: BehaviorShape, id: string) =>
-  shape.entries.find((e) => e.id === id)?.label ?? id
-const membersOf = (shape: BehaviorShape, g: ShapeGroup) =>
-  g.memberIds.map((id) => labelOfEntry(shape, id))
-const groupByLabel = (shape: BehaviorShape, label: string, deadEnd = false) => {
-  const g = shape.groups.find((x) => x.label === label && x.deadEnd === deadEnd)
-  if (!g) throw new Error(`沒有群組 ${label}`)
-  return g
+/** 抽象圖的線，端點換成節點名稱：[來源, 目標, 畫線粗細] */
+const abstractEdges = (s: BehaviorShape) => {
+  const label = (id: string) => s.abstract.nodes.find((n) => n.id === id)!.label
+  return s.abstract.edges.map((e) => [label(e.source), label(e.target), e.strokeWeight])
 }
-const totalCount = (shape: BehaviorShape, expanded: string[] = []) =>
-  mergeShapeEdges(shape, expanded).reduce((sum, e) => sum + e.count, 0)
+const abstractLabels = (s: BehaviorShape) => s.abstract.nodes.map((n) => n.label)
+const instanceLabels = (s: BehaviorShape) => s.instance.nodes.map((n) => n.label)
+const labelOfInstance = (s: BehaviorShape, id: string) =>
+  s.instance.nodes.find((n) => n.id === id)?.label ?? id
 
-describe('buildBehaviorShapes：匯入（develop 的引文資料）', () => {
+describe('整理資料（develop 的引文資料）', () => {
   const shape = () => shapeOf(dev(), 'import')
 
-  it('它應該只算出匯入一種形狀（資料裡沒有 about 邊，沒有技術）', () => {
+  it('它應該只算出整理資料一種形狀（資料裡沒有 about 邊，沒有技術）', () => {
     expect(keysOf(dev())).toEqual(['import'])
   })
 
-  it('它應該算出 9 篇有引文的已發布文章，範例是引文最多的那篇（26 條）', () => {
+  it('它應該把形狀名稱與說明寫成行為描述', () => {
     const s = shape()
-    expect(s.articleCount).toBe(9)
-    const anchor = s.entries.find((e) => e.anchor)!
-    expect(anchor.id).toBe(s.anchorId)
-    expect(anchor.label).toBe('前端建置工具與部署概念問答整理')
+    expect(s.title).toBe('整理資料')
+    expect(s.description).toBe('把多份外部資料整理成一篇文章。')
+    expect(s.columnCount).toBe(2)
+  })
+
+  it('它應該畫出只有「類型：次分類」的抽象圖：官方文件、文件 → 文章，線粗＝9 和 5', () => {
+    const s = shape()
+    expect(s.abstract.nodes.map((n) => [n.label, n.column])).toEqual([
+      ['文件：官方文件', 0],
+      ['文件', 0],
+      ['文件：文章', 1],
+    ])
+    expect(abstractEdges(s)).toEqual([
+      ['文件：官方文件', '文件：文章', 9],
+      ['文件', '文件：文章', 5],
+    ])
+    expect(s.abstract.edges.every((e) => e.verb === '被引用')).toBe(true)
+  })
+
+  it('它應該讓實例只畫 3 個來源加一個省略節點，接到範例文章（引文最多的那篇）', () => {
+    const s = shape()
+    expect(instanceLabels(s)).toEqual([
+      'Vite：Why Vite',
+      'Vue Router：不同的歷史模式',
+      'spa-github-pages',
+      '…',
+      '前端建置工具與部署概念問答整理',
+    ])
+    expect(s.instance.nodes.filter((n) => n.ellipsis).map((n) => n.label)).toEqual(['…'])
+    expect(s.instance.nodes.filter((n) => !n.ellipsis && n.column === 0)).toHaveLength(
+      INSTANCE_SOURCE_LIMIT,
+    )
+    const anchor = s.instance.nodes.find((n) => n.anchor)!
+    expect(anchor.id).toBe(s.instance.anchorId)
     expect(anchor.kindLabel).toBe('文件：文章')
-    expect(s.edges).toHaveLength(26)
-    expect(s.entries).toHaveLength(27)
+    // 省略節點不是真的條目：沒有網址、沒有次分類
+    const ellipsis = s.instance.nodes.find((n) => n.ellipsis)!
+    expect([ellipsis.url, ellipsis.subtype, ellipsis.kindLabel]).toEqual([null, null, ''])
+    expect(s.instance.edges.map((e) => [labelOfInstance(s, e.source), e.ellipsis])).toEqual([
+      ['Vite：Why Vite', false],
+      ['Vue Router：不同的歷史模式', false],
+      ['spa-github-pages', false],
+      ['…', true],
+    ])
+    expect(s.instance.edges.every((e) => e.target === anchor.id && e.verb === '被引用')).toBe(true)
   })
 
-  it('它應該把來源依「類型：次分類」分成文件：官方文件（25 個）和文件（1 個），範例文章不分組', () => {
+  it('它應該讓實例的來源有真名、次分類與網址', () => {
     const s = shape()
-    expect(s.groups.map((g) => [g.label, g.memberIds.length])).toEqual([
-      ['文件：官方文件', 25],
-      ['文件', 1],
-    ])
-    expect(membersOf(s, s.groups[1]!)).toEqual(['spa-github-pages'])
-    expect(s.groups.flatMap((g) => g.memberIds)).not.toContain(s.anchorId)
-  })
-
-  it('它應該預設把線合併成 25 條和 1 條，都接到範例文章', () => {
-    const s = shape()
-    expect(mergeShapeEdges(s).map((e) => [e.source, e.target, e.count])).toEqual([
-      [s.groups[0]!.id, s.anchorId, 25],
-      [s.groups[1]!.id, s.anchorId, 1],
-    ])
+    const repo = s.instance.nodes.find((n) => n.label === 'spa-github-pages')!
+    expect([repo.kindLabel, repo.subtype]).toEqual(['文件', 'repository'])
+    expect(repo.url).toMatch(/^https:\/\//)
+    expect(s.instance.nodes.find((n) => n.label === 'Vite：Why Vite')!.kindLabel).toBe(
+      '文件：官方文件',
+    )
   })
 
   it('它應該不算沒有引文的文章（Vue SPA 部署）和未公開文件的引用', () => {
     const s = shape()
-    expect(s.entries.map((e) => e.label)).not.toContain(
-      'Vue SPA 部署到 Cloudflare Workers：設定與錯誤排除紀錄',
-    )
-    // 未公開文件的引用邊在資料裡，但它不是已發布的文章
+    expect(instanceLabels(s)).not.toContain('Vue SPA 部署到 Cloudflare Workers：設定與錯誤排除紀錄')
     const unpublished = nodesOf(dev()).filter(
       (n) => n.type === 'documentation' && n.active === false,
     )
     expect(unpublished.length).toBeGreaterThan(0)
-    for (const n of unpublished) expect(s.entries.map((e) => e.id)).not.toContain(n.id)
+    for (const n of unpublished) expect(s.instance.nodes.map((e) => e.id)).not.toContain(n.id)
   })
 })
 
-describe('buildBehaviorShapes：發散（正式站＋#270）', () => {
+describe('延伸應用（正式站＋#270）', () => {
   const shape = () => shapeOf(prod(), 'diverge')
 
-  it('它應該算出 3 篇符合的文章，範例是走到最多實作的前端建置那篇', () => {
+  it('它應該把形狀名稱與說明寫成行為描述', () => {
     const s = shape()
-    expect(s.articleCount).toBe(3)
-    expect(labelOfEntry(s, s.anchorId!)).toBe('前端建置工具與部署概念問答整理')
-    expect(s.entries).toHaveLength(19)
-    expect(s.edges).toHaveLength(24)
+    expect(s.title).toBe('延伸應用')
+    expect(s.description).toBe('一篇文章談到幾類技術，各自用在實作裡。')
     expect(s.columnCount).toBe(3)
   })
 
-  it('它應該照「類型：次分類」分組，沒有實作使用的技術另成一組並標成停住', () => {
+  it('它應該畫出抽象圖：文章 → 框架、語言、套件工具 → 實作，線粗＝3、1、2', () => {
     const s = shape()
-    expect(s.groups.map((g) => [g.label, g.deadEnd, g.column, g.memberIds.length])).toEqual([
-      ['技術：框架', false, 1, 4],
-      ['技術：套件工具', false, 1, 1],
-      ['技術：套件工具', true, 1, 1],
-      ['實作', false, 2, 12],
+    expect(s.abstract.nodes.map((n) => [n.label, n.type, n.column])).toEqual([
+      ['文件：文章', 'documentation', 0],
+      ['技術：框架', 'technique', 1],
+      ['技術：語言', 'technique', 1],
+      ['技術：套件工具', 'technique', 1],
+      ['實作', 'implementation', 2],
     ])
-    expect(membersOf(s, groupByLabel(s, '技術：框架')).sort()).toEqual([
-      'Nuxt',
-      'Vue',
+    expect(abstractEdges(s)).toEqual([
+      ['文件：文章', '技術：框架', 3],
+      ['文件：文章', '技術：語言', 1],
+      ['文件：文章', '技術：套件工具', 2],
+      ['技術：框架', '實作', 3],
+      ['技術：語言', '實作', 1],
+      ['技術：套件工具', '實作', 2],
+    ])
+    expect(s.abstract.edges.map((e) => e.verb)).toEqual([
+      '討論',
+      '討論',
+      '討論',
+      '被使用',
+      '被使用',
+      '被使用',
+    ])
+  })
+
+  it('它應該讓抽象圖不含「沒有實作使用」那一支，它只在實例裡', () => {
+    const s = shape()
+    expect(JSON.stringify(s.abstract)).not.toContain('沒有實作使用')
+    expect(s.abstract.nodes).toHaveLength(5)
+    expect(s.instance.nodes.filter((n) => n.deadEnd).map((n) => n.label)).toEqual(['github-pages'])
+  })
+
+  it('它應該讓實例是走到最多實作的前端建置那篇：19 個節點、24 條線', () => {
+    const s = shape()
+    expect(labelOfInstance(s, s.instance.anchorId!)).toBe('前端建置工具與部署概念問答整理')
+    expect(s.instance.nodes).toHaveLength(19)
+    expect(s.instance.edges).toHaveLength(24)
+    expect(s.instance.nodes.filter((n) => n.column === 1).map((n) => n.label)).toEqual([
       'laravel',
+      'Nuxt',
       'react',
-    ])
-    expect(membersOf(s, groupByLabel(s, '技術：套件工具'))).toEqual(['vite'])
-    expect(membersOf(s, groupByLabel(s, '技術：套件工具', true))).toEqual(['github-pages'])
-    expect(s.entries.filter((e) => e.deadEnd).map((e) => e.label)).toEqual(['github-pages'])
-  })
-
-  it('它應該預設把線合併成 4／1／1 和 16／2', () => {
-    const s = shape()
-    const framework = groupByLabel(s, '技術：框架').id
-    const tool = groupByLabel(s, '技術：套件工具').id
-    const dead = groupByLabel(s, '技術：套件工具', true).id
-    const impl = groupByLabel(s, '實作').id
-    expect(mergeShapeEdges(s).map((e) => [e.source, e.target, e.count])).toEqual([
-      [s.anchorId, framework, 4],
-      [s.anchorId, tool, 1],
-      [s.anchorId, dead, 1],
-      [framework, impl, 16],
-      [tool, impl, 2],
+      'Vue',
+      'vite',
+      'github-pages',
     ])
   })
 
-  it('它應該把停住的技術的線只畫到技術為止（不接任何實作）', () => {
+  it('它應該讓停住的技術在實例裡只畫到技術為止（不接任何實作）', () => {
     const s = shape()
-    const github = s.entries.find((e) => e.label === 'github-pages')!
-    expect(s.edges.filter((e) => e.source === github.id)).toEqual([])
-    expect(s.edges.filter((e) => e.target === github.id)).toHaveLength(1)
+    const github = s.instance.nodes.find((n) => n.label === 'github-pages')!
+    expect(s.instance.edges.filter((e) => e.source === github.id)).toEqual([])
+    expect(s.instance.edges.filter((e) => e.target === github.id)).toHaveLength(1)
+  })
+
+  it('它應該在文章的某個次分類只有沒實作使用的技術時，抽象圖不畫那個次分類', () => {
+    // 3 篇文章各談一個有實作的框架、一個沒有實作的語言
+    const dto = world({
+      postCount: 3,
+      techniques: [
+        { name: 'F1', posts: [1, 2, 3], impls: 1, subtype: 'framework' },
+        { name: 'L1', posts: [1, 2, 3], impls: 0, subtype: 'language' },
+      ],
+    })
+    const s = shapeOf(dto, 'diverge')
+    expect(abstractLabels(s)).toEqual(['文件：文章', '技術：框架', '實作'])
+    expect(abstractEdges(s)).toEqual([
+      ['文件：文章', '技術：框架', 3],
+      ['技術：框架', '實作', 3],
+    ])
+    expect(s.instance.nodes.find((n) => n.label === 'L1')!.deadEnd).toBe(true)
   })
 })
 
-describe('buildBehaviorShapes：交會（正式站＋#270）', () => {
+describe('常用技術（正式站＋#270）', () => {
   const shape = () => shapeOf(prod(), 'converge')
 
-  it('它應該算出 6 篇文章，挑 Vue 再挑 Claude Code（CSS、vite 因為共用文章跳過）', () => {
+  it('它應該把形狀名稱與說明寫成行為描述', () => {
     const s = shape()
-    expect(s.articleCount).toBe(6)
-    expect(s.anchorId).toBeNull()
-    expect(s.entries.filter((e) => e.column === 1).map((e) => e.label)).toEqual([
-      'Vue',
-      'Claude Code',
-    ])
-    expect(s.entries.map((e) => e.label)).not.toContain('CSS')
-    expect(s.entries.map((e) => e.label)).not.toContain('vite')
-    expect(s.entries).toHaveLength(15)
-    expect(s.edges).toHaveLength(14)
+    expect(s.title).toBe('常用技術')
+    expect(s.description).toBe('不同文章都談到同一項技術，它也用在實作裡。')
+    expect(s.columnCount).toBe(3)
   })
 
-  it('它應該把文章依它談的技術分成兩組，實作合成一組（9 個，my-dev-grid-front 只出現一次）', () => {
+  it('它應該畫出抽象圖：兩個文章節點收到同一個只寫「技術」的節點，再到實作，線粗都是 4', () => {
     const s = shape()
-    expect(s.groups.map((g) => [g.label, g.memberIds.length])).toEqual([
-      ['文件：文章', 2],
-      ['文件：文章', 2],
-      ['技術：框架', 1],
-      ['技術：AI 工具', 1],
-      ['實作', 9],
+    expect(s.abstract.nodes.map((n) => [n.label, n.column])).toEqual([
+      ['文件：文章', 0],
+      ['文件：文章', 0],
+      ['技術', 1],
+      ['實作', 2],
     ])
-    expect(membersOf(s, s.groups[0]!).sort()).toEqual([
+    expect(abstractEdges(s)).toEqual([
+      ['文件：文章', '技術', 4],
+      ['文件：文章', '技術', 4],
+      ['技術', '實作', 4],
+    ])
+    // 兩個文章節點是不同的節點
+    expect(new Set(s.abstract.nodes.map((n) => n.id)).size).toBe(4)
+  })
+
+  it('它應該讓實例是實作最多的技術 Vue：兩篇文章、Vue、7 個實作', () => {
+    const s = shape()
+    expect(s.instance.anchorId).toBeNull()
+    expect(instanceLabels(s)).toEqual([
       '前端建置工具與部署概念問答整理',
       '網頁介面動態設計：時長、曲線與適用範圍整理',
+      'Vue',
+      'business-card-generator',
+      'isbn-scanner',
+      'laravel-demo',
+      'marqee-maker',
+      'my-dev-grid-front',
+      'shorturl',
+      'vue-exercise',
     ])
-    expect(membersOf(s, s.groups[1]!).sort()).toEqual([
-      'AI agent 的四層與 hook：概念問答整理',
-      'AI agent 的跨 session 記憶與記憶過時：研究與做法整理',
-    ])
-    expect(s.entries.filter((e) => e.label === 'my-dev-grid-front')).toHaveLength(1)
-    // 它被 Vue 和 Claude Code 兩個技術使用，所以有兩條線
-    expect(s.edges.filter((e) => labelOfEntry(s, e.target) === 'my-dev-grid-front')).toHaveLength(2)
-  })
-
-  it('它應該預設把線合併成 2／2 和 7／3（技術只有一個成員，也是一個群組）', () => {
-    const s = shape()
-    const [vueArticles, ccArticles, vue, cc, impl] = s.groups.map((g) => g.id)
-    expect(mergeShapeEdges(s).map((e) => [e.source, e.target, e.count])).toEqual([
-      [vueArticles, vue, 2],
-      [ccArticles, cc, 2],
-      [vue, impl, 7],
-      [cc, impl, 3],
+    expect(s.instance.edges).toHaveLength(9)
+    expect(s.instance.edges.map((e) => e.verb)).toEqual([
+      '討論',
+      '討論',
+      '被使用',
+      '被使用',
+      '被使用',
+      '被使用',
+      '被使用',
+      '被使用',
+      '被使用',
     ])
   })
 })
 
-describe('mergeShapeEdges：展開群組後重新合併', () => {
-  const shapes = () => buildBehaviorShapes(prod()).concat(buildBehaviorShapes(dev()))
+describe('輸出裡沒有給畫面顯示的數量（站主 12-07）', () => {
+  const all = () => [...buildBehaviorShapes(prod()), ...buildBehaviorShapes(dev())]
 
-  it('它應該在任何群組展開組合下，條數總和都等於原本的線數', () => {
-    for (const s of shapes()) {
-      const ids = s.groups.map((g) => g.id)
-      // 每一種子集合（群組最多 5 個，32 種）
-      for (let mask = 0; mask < 1 << ids.length; mask++) {
-        const expanded: string[] = []
-        ids.forEach((id, index) => {
-          if (mask & (1 << index)) expanded.push(id)
-        })
-        expect(totalCount(s, expanded), `${s.key} 展開 ${expanded.join(',')}`).toBe(s.edges.length)
-      }
-    }
-  })
-
-  it('它應該在展開技術：框架時把那 4 條文章線與 16 條實作線拆開，其餘不變', () => {
-    const s = shapeOf(prod(), 'diverge')
-    const framework = groupByLabel(s, '技術：框架')
-    const merged = mergeShapeEdges(s, [framework.id])
-    const impl = groupByLabel(s, '實作').id
-    // 文章 → 4 個技術各 1 條；4 個技術 → 實作各自的條數，加起來 16
-    const fromAnchor = merged.filter(
-      (e) => e.source === s.anchorId && framework.memberIds.includes(e.target),
-    )
-    expect(fromAnchor.map((e) => e.count)).toEqual([1, 1, 1, 1])
-    const toImpl = merged.filter((e) => framework.memberIds.includes(e.source) && e.target === impl)
-    expect(toImpl.reduce((sum, e) => sum + e.count, 0)).toBe(16)
-    // 沒展開的線還是合併的
-    expect(merged.find((e) => e.target === groupByLabel(s, '技術：套件工具').id)!.count).toBe(1)
-    expect(merged.find((e) => e.source === groupByLabel(s, '技術：套件工具').id)!.count).toBe(2)
-  })
-
-  it('它應該在全部展開時，每條線各自一條（count 都是 1）', () => {
-    const s = shapeOf(prod(), 'diverge')
-    const merged = mergeShapeEdges(
-      s,
-      s.groups.map((g) => g.id),
-    )
-    expect(merged).toHaveLength(s.edges.length)
-    expect(merged.every((e) => e.count === 1)).toBe(true)
-  })
-
-  it('它應該忽略不認得的群組 id，不丟錯', () => {
-    const s = shapeOf(prod(), 'diverge')
-    expect(mergeShapeEdges(s, ['nope'])).toEqual(mergeShapeEdges(s))
-    expect(mergeShapeEdges(s, new Set(['nope']))).toEqual(mergeShapeEdges(s, []))
-  })
-
-  it('它應該對沒有線的形狀回空陣列', () => {
-    expect(mergeShapeEdges({ groups: [], edges: [] })).toEqual([])
-  })
-})
-
-describe('名稱不帶數量（站主 12-07）', () => {
-  it('它應該讓形狀名稱、說明、群組名稱都不含數字或「×」', () => {
-    const all = [...buildBehaviorShapes(prod()), ...buildBehaviorShapes(dev())]
-    expect(all).toHaveLength(3)
-    for (const s of all) {
-      for (const text of [
+  it('它應該讓形狀名稱、說明、抽象圖的名稱、實例的「類型：次分類」都不含數字或「×」', () => {
+    expect(all()).toHaveLength(3)
+    for (const s of all()) {
+      const texts = [
         s.title,
         s.description,
-        ...s.groups.map((g) => g.label),
-        ...s.entries.map((e) => e.kindLabel),
-      ]) {
-        expect(text, text).not.toMatch(/[0-9×]/)
+        ...s.abstract.nodes.map((n) => n.label),
+        ...s.abstract.edges.map((e) => e.verb),
+        ...s.instance.nodes.map((n) => n.kindLabel),
+        ...s.instance.edges.map((e) => e.verb),
+      ]
+      for (const text of texts) expect(text, text).not.toMatch(/[0-9×]/)
+    }
+  })
+
+  it('它應該讓輸出裡的數字欄位只有欄位位置（column、columnCount）和畫線粗細（strokeWeight）', () => {
+    const numericKeys = new Set<string>()
+    const walk = (value: unknown, key = '') => {
+      if (typeof value === 'number') numericKeys.add(key)
+      else if (Array.isArray(value)) value.forEach((v) => walk(v, key))
+      else if (value && typeof value === 'object') {
+        for (const [k, v] of Object.entries(value)) walk(v, k)
+      }
+    }
+    walk(all())
+    expect([...numericKeys].sort()).toEqual(['column', 'columnCount', 'strokeWeight'])
+  })
+
+  it('它應該讓每條抽象線的 strokeWeight 是正整數', () => {
+    for (const s of all()) {
+      for (const e of s.abstract.edges) {
+        expect(Number.isInteger(e.strokeWeight) && e.strokeWeight > 0).toBe(true)
       }
     }
   })
 
-  it('它應該讓每個形狀的範例文章都不在任何群組裡', () => {
-    for (const s of [...buildBehaviorShapes(prod()), ...buildBehaviorShapes(dev())]) {
-      if (s.anchorId) expect(s.groups.flatMap((g) => g.memberIds)).not.toContain(s.anchorId)
+  it('它應該讓抽象圖的線都接在抽象圖的節點上，不含任何真名', () => {
+    for (const s of all()) {
+      const ids = new Set(s.abstract.nodes.map((n) => n.id))
+      for (const e of s.abstract.edges) {
+        expect(ids.has(e.source) && ids.has(e.target)).toBe(true)
+      }
     }
+    const names = JSON.stringify(shapeOf(prod(), 'diverge').abstract)
+    expect(names).not.toMatch(/Vue|laravel|vite|前端建置/)
   })
 
-  it('它應該讓每個條目恰好屬於一個群組（範例文章除外）', () => {
-    for (const s of [...buildBehaviorShapes(prod()), ...buildBehaviorShapes(dev())]) {
-      const grouped = s.groups.flatMap((g) => g.memberIds)
-      expect(new Set(grouped).size).toBe(grouped.length)
-      expect([...grouped].sort()).toEqual(
-        s.entries
-          .filter((e) => !e.anchor)
-          .map((e) => e.id)
-          .sort(),
-      )
+  it('它應該讓實例的線都接在實例的節點上，範例文章只出現一次', () => {
+    for (const s of all()) {
+      const ids = s.instance.nodes.map((n) => n.id)
+      expect(new Set(ids).size).toBe(ids.length)
+      for (const e of s.instance.edges) {
+        expect(ids).toContain(e.source)
+        expect(ids).toContain(e.target)
+      }
+      expect(s.instance.nodes.filter((n) => n.anchor).length).toBe(s.instance.anchorId ? 1 : 0)
     }
   })
 })
@@ -316,8 +349,7 @@ describe('buildBehaviorShapes：不到 3 篇不畫，空資料不丟錯', () => 
     expect(keysOf(dto)).toEqual(['diverge', 'converge'])
   })
 
-  it('它應該只剩 2 篇文章有引文時不畫匯入，3 篇時畫（邊界）', () => {
-    const dto = dev()
+  it('它應該只剩 2 篇文章有引文時不畫整理資料，3 篇時畫（邊界）', () => {
     const postsWithRefs = (d: GraphDto) =>
       nodesOf(d).filter(
         (n) =>
@@ -334,22 +366,20 @@ describe('buildBehaviorShapes：不到 3 篇不畫，空資料不丟錯', () => 
       d.edges = d.edges.filter((e) => e.predicate !== 'references' || keepIds.has(e.source))
       return d
     }
-    expect(postsWithRefs(dto).length).toBe(9)
+    expect(postsWithRefs(dev()).length).toBe(9)
     expect(keysOf(keep(2))).toEqual([])
     expect(keysOf(keep(3))).toEqual(['import'])
     expect(keysOf(keep(4))).toEqual(['import'])
     expect(MIN_SHAPE_ARTICLES).toBe(3)
   })
 
-  it('它應該讓發散少 1 篇（變 2 篇）就整張不畫，三種都不到時結果是空陣列', () => {
+  it('它應該讓延伸應用少 1 篇（變 2 篇）就整張不畫，三種都不到時結果是空陣列', () => {
     const dto = prod()
-    // 發散的 3 篇之一：Vue SPA 部署。拿掉它的 vite（唯一一個有實作的技術）以外的跨次分類
     const spa = nodesOf(dto).find((n) => n.label.startsWith('Vue SPA 部署'))!
     const aboutSpa = dto.edges.filter((e) => e.source === spa.id && e.predicate === 'about')
     expect(aboutSpa.length).toBeGreaterThan(1)
     dto.edges = dto.edges.filter((e) => !(e.source === spa.id && e.predicate === 'about'))
     expect(keysOf(dto)).not.toContain('diverge')
-    // 再把所有 about 邊拿掉：交會也沒有了
     dto.edges = dto.edges.filter((e) => e.predicate !== 'about')
     expect(buildBehaviorShapes(dto)).toEqual([])
   })
@@ -364,13 +394,13 @@ describe('buildBehaviorShapes：共同規則（會放進不該放的東西就會
     { name: 'subtype 不是 post', change: (n) => (n.subtype = 'document') },
   ]
 
-  it.each(unpublish)('它應該在發散的一篇文章 $name 時不算它（剩 2 篇，不畫發散）', ({ change }) => {
+  it.each(unpublish)('它應該在延伸應用的一篇文章 $name 時不算它（剩 2 篇，不畫）', ({ change }) => {
     const dto = prod()
     change(nodesOf(dto).find((n) => n.label.startsWith('Vue SPA 部署'))!)
     expect(keysOf(dto)).not.toContain('diverge')
   })
 
-  it.each(unpublish)('它應該在匯入的文章 $name 時不算它', ({ change }) => {
+  it.each(unpublish)('它應該在整理資料的文章 $name 時不算它', ({ change }) => {
     const dto = dev()
     const refsOf = (id: string) =>
       dto.edges.filter((e) => e.source === id && e.predicate === 'references')
@@ -401,8 +431,9 @@ describe('buildBehaviorShapes：共同規則（會放進不該放的東西就會
       relation_id: null,
     })
     const s = shapeOf(dto, 'diverge')
-    expect(s.entries.find((e) => e.id === github.id)!.deadEnd).toBe(true)
-    expect(s.edges).toHaveLength(24)
+    expect(s.instance.nodes.find((n) => n.id === github.id)!.deadEnd).toBe(true)
+    expect(s.instance.edges).toHaveLength(24)
+    expect(abstractEdges(s)).toEqual(abstractEdges(shapeOf(prod(), 'diverge')))
   })
 
   describe('不公開的實作', () => {
@@ -417,148 +448,191 @@ describe('buildBehaviorShapes：共同規則（會放進不該放的東西就會
       const dto = withCoordinates(['shorturl', 'my-dev-grid-front'])
       const diverge = shapeOf(dto, 'diverge')
       const converge = shapeOf(dto, 'converge')
-      const labels = (s: BehaviorShape) => s.entries.map((e) => e.label)
       for (const s of [diverge, converge]) {
-        expect(labels(s)).not.toContain('shorturl')
-        expect(labels(s)).not.toContain('my-dev-grid-front')
+        expect(instanceLabels(s)).not.toContain('shorturl')
+        expect(instanceLabels(s)).not.toContain('my-dev-grid-front')
       }
-      const baseline = shapeOf(prod(), 'diverge')
-      expect(diverge.entries.length).toBe(baseline.entries.length - 2)
+      expect(diverge.instance.nodes.length).toBe(
+        shapeOf(prod(), 'diverge').instance.nodes.length - 2,
+      )
       const hidden = new Set(
         nodesOf(dto)
           .filter((n) => n.x === null)
           .map((n) => n.id),
       )
-      expect(diverge.edges.every((e) => !hidden.has(e.source) && !hidden.has(e.target))).toBe(true)
-      expect(totalCount(diverge)).toBe(diverge.edges.length)
+      expect(
+        diverge.instance.edges.every((e) => !hidden.has(e.source) && !hidden.has(e.target)),
+      ).toBe(true)
     })
 
     it('它應該在沒有任何座標（舊版後端的資料）時把實作都當公開', () => {
-      expect(shapeOf(prod(), 'diverge').entries).toHaveLength(19)
+      expect(shapeOf(prod(), 'diverge').instance.nodes).toHaveLength(19)
     })
 
     it('它應該在每個節點的座標都是 null（排版暫時出錯）時也不把實作都排除', () => {
       const dto = prod()
       nodesOf(dto).forEach((n) => (n.x = null))
-      expect(shapeOf(dto, 'diverge').entries).toHaveLength(19)
+      expect(shapeOf(dto, 'diverge').instance.nodes).toHaveLength(19)
     })
   })
 
-  describe('匯入的來源', () => {
-    it('它應該排除未公開（active 是 false）、被遮掉（沒有 subtype）、以及是另一篇文章的來源', () => {
+  describe('整理資料的來源', () => {
+    const repositories = (dto: GraphDto) => nodesOf(dto).filter((n) => n.subtype === 'repository')
+    const kindChanges: { name: string; change: (n: TestNode) => void }[] = [
+      { name: '未公開（active 是 false）', change: (n) => (n.active = false) },
+      { name: '被遮掉（沒有 subtype）', change: (n) => (n.subtype = null) },
+    ]
+
+    it.each(kindChanges)('它應該排除$name的來源：抽象圖不再有「文件」', ({ change }) => {
       const dto = dev()
-      const anchor = nodesOf(dto).find((n) => n.label.startsWith('前端建置工具'))!
-      const cited = dto.edges
-        .filter((e) => e.source === anchor.id && e.predicate === 'references')
-        .map((e) => nodesOf(dto).find((n) => n.id === e.target)!)
-      expect(cited).toHaveLength(26)
-      cited[0]!.active = false
-      cited[1]!.subtype = null
-      cited[2]!.subtype = 'post'
+      repositories(dto).forEach(change)
       const s = shapeOf(dto, 'import')
-      expect(s.edges).toHaveLength(23)
-      expect(s.entries.map((e) => e.id)).not.toContain(cited[0]!.id)
-      expect(s.entries.map((e) => e.id)).not.toContain(cited[1]!.id)
-      expect(s.entries.map((e) => e.id)).not.toContain(cited[2]!.id)
+      expect(abstractLabels(s)).toEqual(['文件：官方文件', '文件：文章'])
+      expect(abstractEdges(s)).toEqual([['文件：官方文件', '文件：文章', 9]])
+      expect(instanceLabels(s)).not.toContain('spa-github-pages')
     })
 
-    it('它應該讓同一條引用邊重複出現時只算一條', () => {
+    it('它應該排除是另一篇文章的來源（文章不是外部文件）', () => {
+      const dto = dev()
+      repositories(dto).forEach((n) => (n.subtype = 'post'))
+      const s = shapeOf(dto, 'import')
+      expect(abstractLabels(s)).toEqual(['文件：官方文件', '文件：文章'])
+      expect(instanceLabels(s)).not.toContain('spa-github-pages')
+    })
+
+    it('它應該在優先的來源被排除時，補一個沒出現過的次分類以外的來源（依資料順序）', () => {
+      const dto = dev()
+      repositories(dto).forEach((n) => (n.active = false))
+      const s = shapeOf(dto, 'import')
+      expect(instanceLabels(s)).toEqual([
+        'Vite：Why Vite',
+        'Vue Router：不同的歷史模式',
+        'Laravel Sanctum（Laravel 13.x文件）',
+        '…',
+        '前端建置工具與部署概念問答整理',
+      ])
+    })
+
+    it('它應該在優先的來源都不在時，每種次分類先各取一個，再照資料順序補到 3 個', () => {
+      const dto = dev()
+      const preferred = new Set(PREFERRED_INSTANCE_SOURCES)
+      nodesOf(dto).forEach((n) => {
+        if (preferred.has(n.label)) n.label = `${n.label}（改名）`
+      })
+      const s = shapeOf(dto, 'import')
+      expect(instanceLabels(s).slice(0, 3)).toEqual([
+        'Laravel Sanctum（Laravel 13.x文件）',
+        'spa-github-pages（改名）',
+        'OWASP HTML5 Security Cheat Sheet',
+      ])
+    })
+
+    it('它應該在來源不超過 3 個時不畫省略節點', () => {
       const dto = dev()
       const anchor = nodesOf(dto).find((n) => n.label.startsWith('前端建置工具'))!
-      dto.edges.push({
-        ...dto.edges.find((e) => e.source === anchor.id && e.predicate === 'references')!,
-      })
-      expect(shapeOf(dto, 'import').edges).toHaveLength(26)
+      const own = dto.edges.filter((e) => e.source === anchor.id && e.predicate === 'references')
+      dto.edges = dto.edges.filter((e) => !own.slice(3).includes(e))
+      const s = shapeOf(dto, 'import')
+      expect(s.instance.nodes.some((n) => n.ellipsis)).toBe(false)
+      expect(s.instance.nodes.filter((n) => n.column === 0)).toHaveLength(3)
+      expect(s.instance.edges.some((e) => e.ellipsis)).toBe(false)
+    })
+
+    it('它應該讓同一條引用邊重複出現時只算一次', () => {
+      const dto = dev()
+      const anchor = nodesOf(dto).find((n) => n.label.startsWith('前端建置工具'))!
+      const first = dto.edges.find((e) => e.source === anchor.id && e.predicate === 'references')!
+      dto.edges.push({ ...first })
+      expect(abstractEdges(shapeOf(dto, 'import'))).toEqual(abstractEdges(shapeOf(dev(), 'import')))
       // 技術到實作的 usedBy 重複也只算一條
       const p = prod()
       p.edges.push({ ...p.edges.find((e) => e.predicate === 'usedBy')! })
-      expect(shapeOf(p, 'converge').edges).toHaveLength(14)
-      expect(shapeOf(p, 'diverge').edges).toHaveLength(24)
+      expect(shapeOf(p, 'converge').instance.edges).toHaveLength(9)
+      expect(shapeOf(p, 'diverge').instance.edges).toHaveLength(24)
     })
 
     it('它應該在引用數一樣多時，範例取 id 較小的文章', () => {
       const dto = dev()
       const posts = nodesOf(dto).filter((n) => n.subtype === 'post')
-      const anchor = posts.find((n) => n.label.startsWith('前端建置工具'))!
-      const other = posts.find(
-        (n) =>
-          n !== anchor && dto.edges.some((e) => e.source === n.id && e.predicate === 'references'),
-      )!
-      // 把範例的引文砍到跟 other 一樣多（各 1 條）
-      const own = dto.edges.filter((e) => e.source === anchor.id && e.predicate === 'references')
-      dto.edges = dto.edges.filter((e) => !own.slice(1).includes(e))
-      const s = shapeOf(dto, 'import')
-      const smallerId = [anchor, other].sort(
+      const refsOf = (id: string) =>
+        dto.edges.filter((e) => e.source === id && e.predicate === 'references')
+      // 每篇文章都只留 1 條引文：全部一樣多
+      const drop = posts.flatMap((p) => refsOf(p.id).slice(1))
+      dto.edges = dto.edges.filter((e) => !drop.includes(e))
+      const withRefs = posts.filter((p) => refsOf(p.id).length > 0)
+      expect(withRefs.length).toBe(9)
+      const smallest = withRefs.sort(
         (a, b) => Number(a.id.split('-')[1]) - Number(b.id.split('-')[1]),
       )[0]!
-      expect(s.anchorId).toBe(smallerId.id)
+      expect(shapeOf(dto, 'import').instance.anchorId).toBe(smallest.id)
+      expect(smallest.id).not.toBe('documentation-85') // 原本的範例（引文最多）不是 id 最小的
     })
   })
 })
 
-describe('buildBehaviorShapes：交會的挑法', () => {
-  // 用合成資料：6 個技術各被 2 篇文章談，實作數與共用文章依需要安排
-  let nextId = 1
-  const node = (
-    type: GraphNodeDto['type'],
-    label: string,
-    subtype: string | null = null,
-  ): TestNode => ({
-    id: `${type}-${nextId++}`,
-    type,
-    label,
-    created_at: null,
-    subtype,
-    url: null,
-    active: true,
-  })
-  const edge = (source: string, target: string, predicate: string): GraphEdgeDto => ({
-    source,
-    target,
-    predicate,
-    label: null,
-    relation_id: null,
-  })
+// 用合成資料：每個技術各被幾篇文章談、有幾個實作，依需要安排
+let nextId = 1
+const node = (
+  type: GraphNodeDto['type'],
+  label: string,
+  subtype: string | null = null,
+): TestNode => ({
+  id: `${type}-${nextId++}`,
+  type,
+  label,
+  created_at: null,
+  subtype,
+  url: null,
+  active: true,
+})
+const edge = (source: string, target: string, predicate: string): GraphEdgeDto => ({
+  source,
+  target,
+  predicate,
+  label: null,
+  relation_id: null,
+})
 
-  function world(spec: {
-    techniques: { name: string; posts: number[]; impls: number }[]
-    postCount: number
-  }) {
-    nextId = 1
-    const posts: TestNode[] = []
-    for (let n = 1; n <= spec.postCount; n++) posts.push(node('documentation', `文章${n}`, 'post'))
-    const nodes: TestNode[] = [...posts]
-    const edges: GraphEdgeDto[] = []
-    for (const t of spec.techniques) {
-      const tech = node('technique', t.name, 'framework')
-      nodes.push(tech)
-      for (const p of t.posts) edges.push(edge(posts[p - 1]!.id, tech.id, 'about'))
-      for (let k = 0; k < t.impls; k++) {
-        const impl = node('implementation', `${t.name}-實作${k + 1}`)
-        nodes.push(impl)
-        edges.push(edge(tech.id, impl.id, 'usedBy'))
-      }
+function world(spec: {
+  postCount: number
+  techniques: { name: string; posts: number[]; impls: number; subtype?: string }[]
+}): GraphDto {
+  nextId = 1
+  const posts: TestNode[] = []
+  for (let n = 1; n <= spec.postCount; n++) posts.push(node('documentation', `文章${n}`, 'post'))
+  const nodes: TestNode[] = [...posts]
+  const edges: GraphEdgeDto[] = []
+  for (const t of spec.techniques) {
+    const tech = node('technique', t.name, t.subtype ?? 'framework')
+    nodes.push(tech)
+    for (const p of t.posts) edges.push(edge(posts[p - 1]!.id, tech.id, 'about'))
+    for (let k = 0; k < t.impls; k++) {
+      const impl = node('implementation', `${t.name}-實作${k + 1}`)
+      nodes.push(impl)
+      edges.push(edge(tech.id, impl.id, 'usedBy'))
     }
-    return { nodes, edges } as GraphDto
   }
-  const picked = (dto: GraphDto) =>
-    shapeOf(dto, 'converge')
-      .entries.filter((e) => e.column === 1)
-      .map((e) => e.label)
+  return { nodes, edges }
+}
 
-  it('它應該依實作數由多到少挑，跟已挑到的共用文章就跳過，最多 2 個', () => {
+describe('常用技術的挑法與線粗', () => {
+  const converge = (dto: GraphDto) => shapeOf(dto, 'converge')
+  const techniqueOfInstance = (s: BehaviorShape) =>
+    s.instance.nodes.filter((n) => n.column === 1).map((n) => n.label)
+
+  it('它應該取實作最多的技術當實例，線粗＝被 2 篇以上文章談到而且有實作的技術有幾個', () => {
     const dto = world({
-      postCount: 8,
+      postCount: 6,
       techniques: [
         { name: 'T1', posts: [1, 2], impls: 3 },
         { name: 'T2', posts: [3, 4], impls: 2 },
-        { name: 'T0', posts: [1, 3], impls: 5 }, // 實作最多，先挑；T1、T2 各跟它共用一篇，跳過
+        { name: 'T0', posts: [1, 3], impls: 5 },
         { name: 'T3', posts: [5, 6], impls: 1 },
-        { name: 'T4', posts: [7, 8], impls: 1 }, // 不共用，但已經挑滿 2 個
       ],
     })
-    expect(MAX_CONVERGE_TECHNIQUES).toBe(2)
-    expect(picked(dto)).toEqual(['T0', 'T3'])
+    const s = converge(dto)
+    expect(techniqueOfInstance(s)).toEqual(['T0'])
+    expect(abstractEdges(s).map((e) => e[2])).toEqual([4, 4, 4])
   })
 
   it('它應該在實作數一樣時取 id 較小的技術，每次結果一樣', () => {
@@ -570,11 +644,11 @@ describe('buildBehaviorShapes：交會的挑法', () => {
         { name: 'C', posts: [5, 6], impls: 2 },
       ],
     })
-    expect(picked(dto)).toEqual(['A', 'B'])
-    expect(picked(dto)).toEqual(['A', 'B'])
+    expect(techniqueOfInstance(converge(dto))).toEqual(['A'])
+    expect(techniqueOfInstance(converge(dto))).toEqual(['A'])
   })
 
-  it('它應該不挑沒有任何實作使用的技術', () => {
+  it('它應該不挑也不算沒有任何實作使用的技術', () => {
     const dto = world({
       postCount: 6,
       techniques: [
@@ -583,7 +657,20 @@ describe('buildBehaviorShapes：交會的挑法', () => {
         { name: 'Live2', posts: [5, 6], impls: 1 },
       ],
     })
-    expect(picked(dto)).toEqual(['Live', 'Live2'])
+    const s = converge(dto)
+    expect(techniqueOfInstance(s)).toEqual(['Live'])
+    expect(abstractEdges(s).map((e) => e[2])).toEqual([2, 2, 2])
+  })
+
+  it('它應該讓實例裡談這個技術的文章都畫出來（3 篇都畫）', () => {
+    const dto = world({
+      postCount: 3,
+      techniques: [{ name: 'Tri', posts: [1, 2, 3], impls: 1 }],
+    })
+    const s = converge(dto)
+    expect(s.instance.nodes.filter((n) => n.column === 0)).toHaveLength(3)
+    // 抽象圖固定是兩個文章節點
+    expect(s.abstract.nodes.filter((n) => n.column === 0)).toHaveLength(2)
   })
 
   it('它應該在談同一個技術的文章加起來不到 3 篇時不畫（只有 2 篇）', () => {
@@ -591,7 +678,18 @@ describe('buildBehaviorShapes：交會的挑法', () => {
     expect(keysOf(dto)).toEqual([])
   })
 
-  it('它應該在 3 篇以上、但挑得到的技術都沒有實作時不畫', () => {
+  it('它應該在兩個技術共用文章、加起來 3 篇時畫', () => {
+    const dto = world({
+      postCount: 3,
+      techniques: [
+        { name: 'A', posts: [1, 2], impls: 2 },
+        { name: 'B', posts: [2, 3], impls: 1 },
+      ],
+    })
+    expect(keysOf(dto)).toEqual(['converge'])
+  })
+
+  it('它應該在 3 篇以上、但技術都沒有實作時不畫', () => {
     const dto = world({
       postCount: 4,
       techniques: [
@@ -602,7 +700,7 @@ describe('buildBehaviorShapes：交會的挑法', () => {
     expect(keysOf(dto)).toEqual([])
   })
 
-  it('它應該只算已發布的文章：談同一個技術的 2 篇之一未公開，就不到 2 篇', () => {
+  it('它應該只算已發布的文章：談同一個技術的 2 篇之一未公開，這個技術就不算', () => {
     const dto = world({
       postCount: 6,
       techniques: [
@@ -611,10 +709,11 @@ describe('buildBehaviorShapes：交會的挑法', () => {
         { name: 'C', posts: [5, 6], impls: 2 },
       ],
     })
-    dto.nodes[0]!.active = false // 文章1 未公開：A 只剩 1 篇，剩下 4 篇仍畫
-    expect(picked(dto)).toEqual(['B', 'C'])
-    expect(shapeOf(dto, 'converge').articleCount).toBe(4)
-    dto.nodes[2]!.active = false // 文章3 也未公開：B 也沒了，只剩 2 篇
+    dto.nodes[0]!.active = false // 文章1 未公開：A 只剩 1 篇，B、C 共 4 篇仍畫
+    const s = converge(dto)
+    expect(techniqueOfInstance(s)).toEqual(['B'])
+    expect(abstractEdges(s).map((e) => e[2])).toEqual([2, 2, 2])
+    dto.nodes[2]!.active = false // 文章3 也未公開：B 也沒了，只剩 C 的 2 篇
     expect(keysOf(dto)).toEqual([])
   })
 })

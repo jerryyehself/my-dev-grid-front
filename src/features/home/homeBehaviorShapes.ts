@@ -2,12 +2,16 @@ import type { GraphDto, GraphNodeDto, GraphNodeType } from '@/api/graph'
 import { TYPE_LABEL, nodeKindLabel } from '@/features/graph/graphTypes'
 import { CATEGORY_LABEL } from '@/features/projects/useProjectsFilter'
 
-// 首頁「行為模式」區塊的資料：從圖譜資料（GET /api/graph，跟畫布同一份）算出三種路徑形狀，
-// 不另外打 API。三種形狀：
-// - 匯入（import）：多份外部文件 → 一篇文章（文章的 references 引文）
-// - 發散（diverge）：一篇文章 → 不同次分類的多個技術 → 多個實作
-// - 交會（converge）：兩篇文章談同一個技術 → 實作
-// 這個檔案只算資料（條目、分組、線），不畫圖；畫法在元件。
+// 首頁「行為模式」區塊的資料（第 4 版）：從圖譜資料（GET /api/graph，跟畫布同一份）算出三種路徑形狀，
+// 不另外打 API。每種形狀輸出兩層：
+// - abstract（抽象形狀）：只有「類型：次分類」層級的節點與線，沒有真名；不能點、不能展開。
+//   線的 strokeWeight 是「有幾個實例走過這一段」，只給畫線粗細用，不顯示給讀者
+// - instance（一組實例）：用真名畫的一條代表路徑，給預設收合的「看一個實例」
+// 三種形狀：
+// - 整理資料（import）：多份外部文件 → 一篇文章（文章的 references 引文）
+// - 延伸應用（diverge）：一篇文章 → 不同次分類的技術 → 實作
+// - 常用技術（converge）：兩篇以上文章談同一個技術 → 實作
+// 這個檔案只算資料，不畫圖；畫法在元件。
 //
 // 共同規則：
 // - 只用已發布的文章（subtype 是 post 而且 active 為 true）。沒登入時，未公開文件的 subtype 被遮成 null，
@@ -16,87 +20,104 @@ import { CATEGORY_LABEL } from '@/features/projects/useProjectsFilter'
 // - 不公開的實作排除：登入時後端也會回不公開的實作，但不給座標（x、y 是 null）。判斷是「這份資料有座標、
 //   而這個實作的座標是 null」；整份資料都沒座標（舊版後端、排版暫時出錯）時無從分辨，一律當公開。
 //   上次排版之後才加入的公開實作座標也是 null，會暫時被排除，到下次排版就恢復
-// - 一種形狀要出現在 3 篇以上文章才畫，不到的不回傳
+// - 一種形狀要出現在 3 篇以上文章才輸出，不到的不回傳
+// - 輸出裡沒有任何給畫面顯示的數量：名稱、說明都不帶數字，數字欄位只有欄位位置（column）和畫線粗細（strokeWeight）
 
 /** 一種形狀至少要出現在幾篇已發布文章，才算行為模式 */
 export const MIN_SHAPE_ARTICLES = 3
 
-/** 交會最多畫幾個技術 */
-export const MAX_CONVERGE_TECHNIQUES = 2
+/** 整理資料的實例最多畫幾個來源，其餘用一個省略節點表示 */
+export const INSTANCE_SOURCE_LIMIT = 3
+
+/**
+ * 整理資料的實例優先畫這幾個來源（站主 12-08 指定的代表；標題是引文入庫時存的頁面標題）。
+ * 範例文章的來源裡找不到的跳過，不足的依 pickInstanceSources 的規則補滿。
+ */
+export const PREFERRED_INSTANCE_SOURCES: readonly string[] = [
+  'Vite：Why Vite',
+  'Vue Router：不同的歷史模式',
+  'spa-github-pages',
+]
 
 export type BehaviorShapeKey = 'import' | 'diverge' | 'converge'
 
-/** 圖上的一個條目；範例文章（anchor）永遠單獨畫，不分組 */
-export interface ShapeEntry {
+/** 抽象圖的節點：只有「類型：次分類」，沒有真名 */
+export interface AbstractNode {
+  id: string
+  /** 「類型：次分類」，例如「文件：官方文件」、「技術：框架」、「實作」；常用技術的技術節點只寫「技術」 */
+  label: string
+  type: GraphNodeType
+  /** 第幾欄，從 0 開始（由左到右） */
+  column: number
+}
+
+/** 抽象圖的線；strokeWeight 只給畫線粗細用（走過這一段的實例數），不要顯示 */
+export interface AbstractEdge {
+  source: string
+  target: string
+  verb: string
+  strokeWeight: number
+}
+
+/** 實例圖的節點；ellipsis 是「還有其他來源」的省略節點，不是真的條目，沒有圖示、不能點 */
+export interface InstanceNode {
   id: string
   label: string
   type: GraphNodeType
   subtype: string | null
   url: string | null
-  /** 「類型：次分類」，例如「文件：官方文件」、「技術：框架」、「實作」；沒有中文次分類的只寫類型 */
+  /** 「類型：次分類」；省略節點是空字串 */
   kindLabel: string
-  /** 第幾欄，從 0 開始（由左到右） */
   column: number
+  /** 範例文章（整理資料、延伸應用的文章） */
   anchor: boolean
   /** 停住的路：技術沒有任何實作使用 */
   deadEnd: boolean
-  /** 交會的文章：它是因為談哪個技術（技術 id）才出現；其他條目是 null */
-  via: string | null
+  ellipsis: boolean
 }
 
-/** 預設合起來的一組條目：同一欄、同樣的「類型：次分類」、同樣停住與否，交會的文章再依 via 分開 */
-export interface ShapeGroup {
-  id: string
-  label: string
-  type: GraphNodeType
-  column: number
-  deadEnd: boolean
-  memberIds: string[]
-}
-
-/** 條目之間的一條線（沒合併過）；動詞給滑過線時顯示 */
-export interface ShapeEdge {
+/** 實例圖的線；動詞給滑過線時顯示；ellipsis 是接到省略節點的線（畫虛線） */
+export interface InstanceEdge {
   source: string
   target: string
   verb: string
-}
-
-/** 合併後的線：端點是條目 id 或群組 id；count 只給畫線粗細用，不顯示給讀者 */
-export interface MergedShapeEdge {
-  source: string
-  target: string
-  count: number
-  verb: string
+  ellipsis: boolean
 }
 
 export interface BehaviorShape {
   key: BehaviorShapeKey
-  /** 形狀名稱，例如「匯入（多對一）」；不含數量 */
+  /** 形狀名稱：整理資料、延伸應用、常用技術 */
   title: string
-  /** 一行說明；不含數量 */
+  /** 一句行為描述 */
   description: string
   columnCount: number
-  /** 有這個形狀的已發布文章數（只給判斷「3 篇以上」和測試用，不要寫進畫面） */
-  articleCount: number
-  /** 範例文章的條目 id；交會沒有 */
-  anchorId: string | null
-  entries: ShapeEntry[]
-  groups: ShapeGroup[]
-  edges: ShapeEdge[]
+  abstract: { nodes: AbstractNode[]; edges: AbstractEdge[] }
+  instance: {
+    /** 範例文章的節點 id；常用技術沒有 */
+    anchorId: string | null
+    nodes: InstanceNode[]
+    edges: InstanceEdge[]
+  }
 }
 
 const SHAPE_TEXT: Record<
   BehaviorShapeKey,
   { title: string; description: string; columnCount: number }
 > = {
-  import: { title: '匯入（多對一）', description: '多份外部文件 → 一篇文章', columnCount: 2 },
+  import: { title: '整理資料', description: '把多份外部資料整理成一篇文章。', columnCount: 2 },
   diverge: {
-    title: '發散（一對多，跨次分類）',
-    description: '一篇文章 → 不同次分類的多個技術 → 多個實作',
+    title: '延伸應用',
+    description: '一篇文章談到幾類技術，各自用在實作裡。',
     columnCount: 3,
   },
-  converge: { title: '交會（多對一）', description: '兩篇文章談同一個技術 → 實作', columnCount: 3 },
+  converge: {
+    title: '常用技術',
+    description: '不同文章都談到同一項技術，它也用在實作裡。',
+    columnCount: 3,
+  },
 }
+
+const VERB = { cited: '被引用', about: '討論', usedBy: '被使用' } as const
 
 // 技術次分類的排列順序：照 useProjectsFilter 的分類順序（框架、語言、套件工具、執行環境、AI 工具）
 const TECHNIQUE_SUBTYPE_ORDER = ['framework', 'language', 'packagetool', 'environment', 'assistant']
@@ -181,7 +202,7 @@ const citedDocuments = (ix: GraphIndex, post: ShapeGraphNode) =>
     (n) => typeof n.subtype === 'string' && n.subtype !== 'post',
   )
 
-// ---------- 條目與分組
+// ---------- 節點
 
 /** 「類型：次分類」，次分類的中文照前端現有的規則（nodeKindLabel、useProjectsFilter 的 CATEGORY_LABEL） */
 function kindLabelOf(n: ShapeGraphNode): string {
@@ -196,11 +217,16 @@ function kindLabelOf(n: ShapeGraphNode): string {
   return sub ? `${typeLabel}：${sub}` : typeLabel
 }
 
-function entryOf(
+const subtypeRank = (t: ShapeGraphNode) => {
+  const i = TECHNIQUE_SUBTYPE_ORDER.indexOf(t.subtype ?? '')
+  return i === -1 ? TECHNIQUE_SUBTYPE_ORDER.length : i
+}
+
+function instanceNode(
   n: ShapeGraphNode,
   column: number,
-  extra: Partial<Pick<ShapeEntry, 'anchor' | 'deadEnd' | 'via'>> = {},
-): ShapeEntry {
+  extra: { anchor?: boolean; deadEnd?: boolean } = {},
+): InstanceNode {
   return {
     id: n.id,
     label: n.label,
@@ -211,58 +237,16 @@ function entryOf(
     column,
     anchor: extra.anchor ?? false,
     deadEnd: extra.deadEnd ?? false,
-    via: extra.via ?? null,
+    ellipsis: false,
   }
 }
 
-/**
- * 預設分組：範例文章不分組，其他條目依「欄、類型：次分類、停住與否、via」合成一組。
- * 組的先後：欄由左到右，同一欄裡正常的在前、停住的在後，再來照條目第一次出現的先後。
- */
-function groupEntries(key: BehaviorShapeKey, entries: ShapeEntry[]): ShapeGroup[] {
-  const byKey = new Map<string, ShapeGroup>()
-  for (const entry of entries) {
-    if (entry.anchor) continue
-    const k = JSON.stringify([entry.column, entry.kindLabel, entry.deadEnd, entry.via])
-    let g = byKey.get(k)
-    if (!g) {
-      g = {
-        id: '',
-        label: entry.kindLabel,
-        type: entry.type,
-        column: entry.column,
-        deadEnd: entry.deadEnd,
-        memberIds: [],
-      }
-      byKey.set(k, g)
-    }
-    g.memberIds.push(entry.id)
-  }
-  const sorted = [...byKey.values()]
-    .map((g, i) => ({ g, i }))
-    .sort(
-      (a, b) => a.g.column - b.g.column || Number(a.g.deadEnd) - Number(b.g.deadEnd) || a.i - b.i,
-    )
-    .map(({ g }, j) => ({ ...g, id: `${key}-g${j}` }))
-  return sorted
-}
-
-function assemble(
-  key: BehaviorShapeKey,
-  articleCount: number,
-  entries: ShapeEntry[],
-  edges: ShapeEdge[],
-): BehaviorShape {
-  return {
-    key,
-    ...SHAPE_TEXT[key],
-    articleCount,
-    anchorId: entries.find((e) => e.anchor)?.id ?? null,
-    entries,
-    groups: groupEntries(key, entries),
-    edges,
-  }
-}
+const instanceEdge = (source: string, target: string, verb: string, ellipsis = false) => ({
+  source,
+  target,
+  verb,
+  ellipsis,
+})
 
 /** 取最大的一個；一樣大時取排在前面的（輸入已排好序，結果每次一樣） */
 function maxBy<T>(items: T[], score: (item: T) => number): T | null {
@@ -278,25 +262,103 @@ function maxBy<T>(items: T[], score: (item: T) => number): T | null {
   return best
 }
 
+/** 數出「每個 key 有幾個實例」，依 order 排好後回傳 [key, 實例數] */
+function countInstances<K>(perInstance: K[][], order: (a: K, b: K) => number): [K, number][] {
+  const counts = new Map<K, number>()
+  for (const keys of perInstance)
+    for (const k of new Set(keys)) counts.set(k, (counts.get(k) ?? 0) + 1)
+  return [...counts.entries()].sort((a, b) => order(a[0], b[0]))
+}
+
 // ---------- 三種形狀
+
+/**
+ * 整理資料的實例要畫的來源：先放 PREFERRED_INSTANCE_SOURCES 裡找得到的，不足 INSTANCE_SOURCE_LIMIT 個時，
+ * 先補還沒出現的次分類（每種各一個），再照資料順序補。
+ */
+function pickInstanceSources(sources: ShapeGraphNode[]): ShapeGraphNode[] {
+  const picked: ShapeGraphNode[] = []
+  for (const label of PREFERRED_INSTANCE_SOURCES) {
+    const found = sources.find((s) => s.label === label && !picked.includes(s))
+    if (found && picked.length < INSTANCE_SOURCE_LIMIT) picked.push(found)
+  }
+  const kinds = new Set(picked.map(kindLabelOf))
+  for (const s of sources) {
+    if (picked.length >= INSTANCE_SOURCE_LIMIT) break
+    if (picked.includes(s) || kinds.has(kindLabelOf(s))) continue
+    picked.push(s)
+    kinds.add(kindLabelOf(s))
+  }
+  for (const s of sources) {
+    if (picked.length >= INSTANCE_SOURCE_LIMIT) break
+    if (!picked.includes(s)) picked.push(s)
+  }
+  return picked
+}
 
 function buildImport(ix: GraphIndex): BehaviorShape | null {
   const withSources = ix.posts
     .map((post) => ({ post, sources: citedDocuments(ix, post) }))
     .filter((c) => c.sources.length > 0)
   if (withSources.length < MIN_SHAPE_ARTICLES) return null
-  // 範例：引文最多的那篇
-  const example = maxBy(withSources, (c) => c.sources.length)!
-  const entries = [
-    ...example.sources.map((s) => entryOf(s, 0)),
-    entryOf(example.post, 1, { anchor: true }),
+
+  // 抽象：每種來源的次分類各一個節點，線的粗細＝有幾篇文章引用了這一種；順序由多到少，一樣多的照第一次出現
+  const kinds = countInstances(
+    withSources.map((c) => c.sources.map(kindLabelOf)),
+    () => 0,
+  )
+  kinds.sort((a, b) => b[1] - a[1])
+  const articleId = 'import-article'
+  const abstractNodes: AbstractNode[] = [
+    ...kinds.map(([label], i) => ({
+      id: `import-source-${i}`,
+      label,
+      type: 'documentation' as const,
+      column: 0,
+    })),
+    { id: articleId, label: kindLabelOf(withSources[0]!.post), type: 'documentation', column: 1 },
   ]
-  const edges = example.sources.map((s) => ({
-    source: s.id,
-    target: example.post.id,
-    verb: '被引用',
+  const abstractEdges: AbstractEdge[] = kinds.map(([, weight], i) => ({
+    source: `import-source-${i}`,
+    target: articleId,
+    verb: VERB.cited,
+    strokeWeight: weight,
   }))
-  return assemble('import', withSources.length, entries, edges)
+
+  // 實例：引文最多的那篇，只畫幾個來源，其餘用一個省略節點
+  const example = maxBy(withSources, (c) => c.sources.length)!
+  const shown = pickInstanceSources(example.sources)
+  const hasMore = example.sources.length > shown.length
+  const nodes: InstanceNode[] = [
+    ...shown.map((s) => instanceNode(s, 0)),
+    ...(hasMore
+      ? [
+          {
+            id: 'import-ellipsis',
+            label: '…',
+            type: 'documentation' as const,
+            subtype: null,
+            url: null,
+            kindLabel: '',
+            column: 0,
+            anchor: false,
+            deadEnd: false,
+            ellipsis: true,
+          },
+        ]
+      : []),
+    instanceNode(example.post, 1, { anchor: true }),
+  ]
+  const edges = [
+    ...shown.map((s) => instanceEdge(s.id, example.post.id, VERB.cited)),
+    ...(hasMore ? [instanceEdge('import-ellipsis', example.post.id, VERB.cited, true)] : []),
+  ]
+  return {
+    key: 'import',
+    ...SHAPE_TEXT.import,
+    abstract: { nodes: abstractNodes, edges: abstractEdges },
+    instance: { anchorId: example.post.id, nodes, edges },
+  }
 }
 
 function buildDiverge(ix: GraphIndex): BehaviorShape | null {
@@ -313,14 +375,55 @@ function buildDiverge(ix: GraphIndex): BehaviorShape | null {
     return subtypes.size >= 2 && techniques.some((t) => implementationsOf(ix, t).length > 0)
   })
   if (qualifying.length < MIN_SHAPE_ARTICLES) return null
-  // 範例：走到的實作最多的那篇
-  const example = maxBy(qualifying, reach)!
 
-  // 技術：有實作使用的在前，再依次分類（框架、語言…）、名稱；沒有實作使用的排最後，會單獨成一組
-  const subtypeRank = (t: ShapeGraphNode) => {
-    const i = TECHNIQUE_SUBTYPE_ORDER.indexOf(t.subtype ?? '')
-    return i === -1 ? TECHNIQUE_SUBTYPE_ORDER.length : i
-  }
+  // 抽象：文章 → 有實作使用的技術的次分類 → 實作；沒有實作使用的技術不畫。線的粗細＝有幾篇文章走這一段
+  const subtypeOf = new Map<string, ShapeGraphNode>() // 「類型：次分類」→ 代表它的技術（排序用）
+  const perArticle = qualifying.map((post) =>
+    techniquesOfPost(ix, post)
+      .filter((t) => implementationsOf(ix, t).length > 0)
+      .map((t) => {
+        const label = kindLabelOf(t)
+        if (!subtypeOf.has(label)) subtypeOf.set(label, t)
+        return label
+      }),
+  )
+  const kinds = countInstances(
+    perArticle,
+    (a, b) => subtypeRank(subtypeOf.get(a)!) - subtypeRank(subtypeOf.get(b)!) || compareText(a, b),
+  )
+  const abstractNodes: AbstractNode[] = [
+    { id: 'diverge-article', label: kindLabelOf(qualifying[0]!), type: 'documentation', column: 0 },
+    ...kinds.map(([label], i) => ({
+      id: `diverge-technique-${i}`,
+      label,
+      type: 'technique' as const,
+      column: 1,
+    })),
+    {
+      id: 'diverge-implementation',
+      label: TYPE_LABEL.implementation,
+      type: 'implementation',
+      column: 2,
+    },
+  ]
+  const abstractEdges: AbstractEdge[] = [
+    ...kinds.map(([, weight], i) => ({
+      source: 'diverge-article',
+      target: `diverge-technique-${i}`,
+      verb: VERB.about,
+      strokeWeight: weight,
+    })),
+    ...kinds.map(([, weight], i) => ({
+      source: `diverge-technique-${i}`,
+      target: 'diverge-implementation',
+      verb: VERB.usedBy,
+      strokeWeight: weight,
+    })),
+  ]
+
+  // 實例：走到的實作最多的那篇
+  const example = maxBy(qualifying, reach)!
+  // 技術：有實作使用的在前，再依次分類（框架、語言…）、名稱；沒有實作使用的排最後（停住的路）
   const techniques = techniquesOfPost(ix, example).sort(
     (a, b) =>
       Number(implementationsOf(ix, a).length === 0) -
@@ -340,18 +443,25 @@ function buildDiverge(ix: GraphIndex): BehaviorShape | null {
     ...new Map(techniques.flatMap((t) => implementationsOf(ix, t)).map((i) => [i.id, i])).values(),
   ].sort((a, b) => mean(a.id) - mean(b.id) || compareLabel(a, b))
 
-  const entries = [
-    entryOf(example, 0, { anchor: true }),
-    ...techniques.map((t) => entryOf(t, 1, { deadEnd: implementationsOf(ix, t).length === 0 })),
-    ...implementations.map((i) => entryOf(i, 2)),
+  const nodes = [
+    instanceNode(example, 0, { anchor: true }),
+    ...techniques.map((t) =>
+      instanceNode(t, 1, { deadEnd: implementationsOf(ix, t).length === 0 }),
+    ),
+    ...implementations.map((i) => instanceNode(i, 2)),
   ]
-  const edges: ShapeEdge[] = [
-    ...techniques.map((t) => ({ source: example.id, target: t.id, verb: '討論' })),
+  const edges = [
+    ...techniques.map((t) => instanceEdge(example.id, t.id, VERB.about)),
     ...techniques.flatMap((t) =>
-      implementationsOf(ix, t).map((i) => ({ source: t.id, target: i.id, verb: '被使用' })),
+      implementationsOf(ix, t).map((i) => instanceEdge(t.id, i.id, VERB.usedBy)),
     ),
   ]
-  return assemble('diverge', qualifying.length, entries, edges)
+  return {
+    key: 'diverge',
+    ...SHAPE_TEXT.diverge,
+    abstract: { nodes: abstractNodes, edges: abstractEdges },
+    instance: { anchorId: example.id, nodes, edges },
+  }
 }
 
 function buildConverge(ix: GraphIndex): BehaviorShape | null {
@@ -361,57 +471,87 @@ function buildConverge(ix: GraphIndex): BehaviorShape | null {
     for (const t of techniquesOfPost(ix, post))
       articlesOf.set(t.id, [...(articlesOf.get(t.id) ?? []), post])
   }
-  const shared = [...articlesOf.entries()].filter(([, posts]) => posts.length >= 2)
-  const articleIds = new Set(shared.flatMap(([, posts]) => posts.map((p) => p.id)))
-  if (articleIds.size < MIN_SHAPE_ARTICLES) return null
-
-  // 挑技術：實作多的先挑；沒有實作使用的不挑（圖要畫到實作）；跟已經挑到的共用文章的跳過；最多 2 個
-  const candidates = shared
+  // 被 2 篇以上文章談到、而且有實作使用的技術（沒有實作的，圖畫不到實作，不算）
+  const shared = [...articlesOf.entries()]
+    .filter(([, posts]) => posts.length >= 2)
     .map(([id]) => ix.nodes.get(id)!)
     .map((technique) => ({ technique, implementations: implementationsOf(ix, technique) }))
     .filter((c) => c.implementations.length > 0)
-    .sort(
-      (a, b) =>
-        b.implementations.length - a.implementations.length || byIdNumber(a.technique, b.technique),
-    )
-  const picks: typeof candidates = []
-  const taken = new Set<string>()
-  for (const c of candidates) {
-    if (picks.length >= MAX_CONVERGE_TECHNIQUES) break
-    const posts = articlesOf.get(c.technique.id)!
-    if (posts.some((p) => taken.has(p.id))) continue
-    picks.push(c)
-    for (const p of posts) taken.add(p.id)
-  }
-  if (picks.length === 0) return null
+  const articleIds = new Set(
+    shared.flatMap((c) => articlesOf.get(c.technique.id)!.map((p) => p.id)),
+  )
+  if (articleIds.size < MIN_SHAPE_ARTICLES) return null
 
-  // 實作：照挑到的技術的先後，每個技術的實作依名稱，重複的只放一次
-  const implementations = new Map<string, ShapeGraphNode>()
-  for (const { implementations: impls } of picks) {
-    for (const i of [...impls].sort(compareLabel)) implementations.set(i.id, i)
+  // 抽象：兩篇文章 → 技術 → 實作；線的粗細＝有幾個這樣的技術
+  const weight = shared.length
+  const abstractNodes: AbstractNode[] = [
+    {
+      id: 'converge-article-0',
+      label: kindLabelOf(ix.posts[0]!),
+      type: 'documentation',
+      column: 0,
+    },
+    {
+      id: 'converge-article-1',
+      label: kindLabelOf(ix.posts[0]!),
+      type: 'documentation',
+      column: 0,
+    },
+    { id: 'converge-technique', label: TYPE_LABEL.technique, type: 'technique', column: 1 },
+    {
+      id: 'converge-implementation',
+      label: TYPE_LABEL.implementation,
+      type: 'implementation',
+      column: 2,
+    },
+  ]
+  const abstractEdges: AbstractEdge[] = [
+    {
+      source: 'converge-article-0',
+      target: 'converge-technique',
+      verb: VERB.about,
+      strokeWeight: weight,
+    },
+    {
+      source: 'converge-article-1',
+      target: 'converge-technique',
+      verb: VERB.about,
+      strokeWeight: weight,
+    },
+    {
+      source: 'converge-technique',
+      target: 'converge-implementation',
+      verb: VERB.usedBy,
+      strokeWeight: weight,
+    },
+  ]
+
+  // 實例：實作最多的那個技術（一樣多取 id 較小的）
+  const pick = maxBy(
+    [...shared].sort((a, b) => byIdNumber(a.technique, b.technique)),
+    (c) => c.implementations.length,
+  )!
+  const articles = articlesOf.get(pick.technique.id)!
+  const implementations = [...pick.implementations].sort(compareLabel)
+  const nodes = [
+    ...articles.map((p) => instanceNode(p, 0)),
+    instanceNode(pick.technique, 1),
+    ...implementations.map((i) => instanceNode(i, 2)),
+  ]
+  const edges = [
+    ...articles.map((p) => instanceEdge(p.id, pick.technique.id, VERB.about)),
+    ...implementations.map((i) => instanceEdge(pick.technique.id, i.id, VERB.usedBy)),
+  ]
+  return {
+    key: 'converge',
+    ...SHAPE_TEXT.converge,
+    abstract: { nodes: abstractNodes, edges: abstractEdges },
+    instance: { anchorId: null, nodes, edges },
   }
-  const entries = [
-    ...picks.flatMap(({ technique }) =>
-      articlesOf.get(technique.id)!.map((p) => entryOf(p, 0, { via: technique.id })),
-    ),
-    ...picks.map(({ technique }) => entryOf(technique, 1)),
-    ...[...implementations.values()].map((i) => entryOf(i, 2)),
-  ]
-  const edges: ShapeEdge[] = [
-    ...picks.flatMap(({ technique }) =>
-      articlesOf
-        .get(technique.id)!
-        .map((p) => ({ source: p.id, target: technique.id, verb: '討論' })),
-    ),
-    ...picks.flatMap(({ technique, implementations: impls }) =>
-      impls.map((i) => ({ source: technique.id, target: i.id, verb: '被使用' })),
-    ),
-  ]
-  return assemble('converge', articleIds.size, entries, edges)
 }
 
 /**
- * 從圖譜資料算出行為模式的三種形狀，順序固定是匯入、發散、交會；出現在不到 3 篇文章的形狀不回傳，
+ * 從圖譜資料算出行為模式的三種形狀，順序固定是整理資料、延伸應用、常用技術；出現在不到 3 篇文章的形狀不回傳，
  * 三種都不到就是空陣列。資料是 null、undefined 或欄位缺漏時也回空陣列，不丟錯。
  */
 export function buildBehaviorShapes(dto: GraphDto | null | undefined): BehaviorShape[] {
@@ -419,31 +559,4 @@ export function buildBehaviorShapes(dto: GraphDto | null | undefined): BehaviorS
   return [buildImport(ix), buildDiverge(ix), buildConverge(ix)].filter(
     (s): s is BehaviorShape => s !== null,
   )
-}
-
-/**
- * 依「哪些群組現在是展開的」重新合併線：收合的群組，成員的線併到群組上；展開的群組，成員各畫各的線。
- * 範例文章不屬於任何群組，一直是自己。每條原本的線只會被算進一條合併後的線，所以不管展開哪些群組，
- * count 的總和都等於 shape.edges.length。不認得的群組 id 忽略。
- */
-export function mergeShapeEdges(
-  shape: Pick<BehaviorShape, 'groups' | 'edges'>,
-  expandedGroupIds: Iterable<string> = [],
-): MergedShapeEdge[] {
-  const expanded = new Set(expandedGroupIds)
-  const groupOf = new Map<string, string>()
-  for (const g of shape.groups) {
-    if (expanded.has(g.id)) continue
-    for (const m of g.memberIds) groupOf.set(m, g.id)
-  }
-  const merged = new Map<string, MergedShapeEdge>()
-  for (const e of shape.edges) {
-    const source = groupOf.get(e.source) ?? e.source
-    const target = groupOf.get(e.target) ?? e.target
-    const k = JSON.stringify([source, target])
-    const found = merged.get(k)
-    if (found) found.count += 1
-    else merged.set(k, { source, target, count: 1, verb: e.verb })
-  }
-  return [...merged.values()]
 }
