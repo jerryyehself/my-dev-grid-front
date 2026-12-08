@@ -5,18 +5,21 @@ import type { BehaviorShape } from './homeBehaviorShapes'
 // 「每欄由上往下堆、各欄中線對齊」的分欄圖，線是兩端水平切線的三次貝茲。數值照首頁預覽第 5 版
 // （站主 12-08 定案）的 drawDiagram：
 // - 第一欄的名稱在圖示左邊，最後一欄在右邊，中間欄在圖示下方
-// - 名稱照可用寬度斷行（中文任一字間可斷，英文單字不拆）；拆不開的長英文名稱截斷加「…」，點了在讀出列看全名
+// - 名稱照可用寬度斷行（中文任一字間可斷；英文單字不拆，但連字號後面、駝峰式的大寫字母前面可以斷，
+//   讓 spa-github-pages、Laravel-LearningLibrary 這類名稱在手機上分行看得到全名）；
+//   一段還是放不下時才截斷加「…」，點了在讀出列看全名
 // - 抽象圖的線粗依 strokeWeight（有幾個實例走過這一段），只用來畫粗細，數字不顯示
 // - 容器寬度小於 640px 時用手機的尺寸（圖示小一點、名稱欄窄一點）
 
 /** 名稱字級（px） */
 export const SHAPE_LABEL_PX = 13
-/** 名稱底下小字（「文件：文章」「沒有實作使用」）的字級（px） */
-export const SHAPE_SUB_PX = 11
+/** 名稱底下小字（「文件：文章」「沒有實作使用」）的字級（px）：中文標籤的下限 13px（visual-design-language），
+ *  跟名稱同字級，靠顏色（次要文字色）和字重分主次 */
+export const SHAPE_SUB_PX = 13
 /** 名稱一行的高度（px） */
-const LINE_PX = 16
+export const SHAPE_LINE_PX = 16
 /** 小字一行的高度（px） */
-const SUB_LINE_PX = 14
+export const SHAPE_SUB_LINE_PX = 16
 /** 容器比這個窄就用手機的尺寸 */
 const PHONE_BELOW_PX = 640
 /** 線的把手長度＝兩端水平距離的這個倍數 */
@@ -157,12 +160,16 @@ export function instanceLayoutInput(shape: BehaviorShape): ShapeLayoutInput {
 
 // ---------- 斷行
 
-// 斷行單位：連續的英文字母、數字、點、連字號（後面的空白跟著走）算一個，不拆；其他一個字一個單位
-const TOKEN = /[A-Za-z0-9.-]+\s*|./gsu
+// 斷行單位（只在放不下時才斷）：
+// - 英文單字不拆。駝峰式名稱的每個大寫開頭的字算一段（LearningLibrary → Learning｜Library），
+//   連續大寫（API、CSS）算一段
+// - 連字號跟著前一段，後面可以斷（spa-github-pages → spa-｜github-｜pages）；後面的空白也跟著走
+// - 其他（中文、標點）一個字一個單位
+const TOKEN = /[A-Z]+(?![a-z])[0-9.]*-*\s*|[A-Z]?[a-z0-9.]+-*\s*|-+\s*|./gsu
 // 這些標點不放在行首，跟前一個字留在同一行
 const NO_LINE_START = /^[：、，。）〉」]/u
 
-/** 依最大寬度斷行（中文可在任一字間斷，英文單字不拆） */
+/** 依最大寬度斷行（中文可在任一字間斷；英文單字不拆，連字號後面、駝峰式的大寫字母前面可斷） */
 export function wrapLabel(text: string, maxWidth: number, measure: MeasureText): string[] {
   const tokens = text.match(TOKEN) ?? []
   const lines: string[] = []
@@ -240,7 +247,7 @@ export function layoutShape(input: ShapeLayoutInput, width: number, measure: Mea
             )
       const subW = n.sub ? (measure(n.sub, 400) * SHAPE_SUB_PX) / SHAPE_LABEL_PX : 0
       n.lw = Math.max(...n.lines.map((t) => (t ? measure(t, n.weight) : 0)), subW)
-      n.th = n.lines.length * LINE_PX + (n.sub ? SUB_LINE_PX : 0)
+      n.th = n.lines.length * SHAPE_LINE_PX + (n.sub ? SHAPE_SUB_LINE_PX : 0)
     }
   }
   const margin = (c: number) => {

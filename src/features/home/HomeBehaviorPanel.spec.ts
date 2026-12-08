@@ -41,6 +41,9 @@ async function openInstance(w: VueWrapper, key: string) {
   return w.find(`[data-shape="${key}"]`)
 }
 
+/** 計數的寫法：阿拉伯數字或中文數字，後面接量詞（篇、個、條、種、項、則、筆、次）。名稱裡的數字（Vite 8、html5）不算 */
+const COUNT = /(\d+|[一二兩三四五六七八九十百]+)\s*(篇|個|條|種|項|則|筆|次)/
+
 /** 畫面文字與所有 aria-label（報讀名稱） */
 function visibleAndAccessibleText(w: VueWrapper): string[] {
   return [w.text(), ...w.findAll('[aria-label]').map((el) => el.attributes('aria-label') as string)]
@@ -99,15 +102,22 @@ describe('HomeBehaviorPanel：每種路徑一個標題、一張抽象圖、一�
     expect(imp.find('summary').attributes('aria-label')).toBe('實例：〈前端建置工具與部署概念問答整理〉')
   })
 
-  it('它應該在畫面文字與報讀名稱裡都沒有數量（收合與展開都一樣）', async () => {
+  it('它應該在畫面文字與報讀名稱裡都沒有數量（收合與展開都一樣）；名稱本身帶數字的照常顯示', async () => {
     for (const dto of [prod(), dev()]) {
+      // 名稱本身帶數字的真實資料（例如「Vite 8 公告」「html5-qrcode」）不算數量，照常顯示
+      const post = dto.nodes.find((n) => n.type === 'documentation' && n.subtype === 'post' && n.active)!
+      post.label = 'Vite 8 公告'
       const w = await mountShapes({ dto })
-      for (const t of visibleAndAccessibleText(w)) expect(t).not.toMatch(/\d|[一二兩三四五六七八九十]+\s*(篇|個|條|種)/)
+      for (const t of visibleAndAccessibleText(w)) expect(t).not.toMatch(COUNT)
       for (const block of w.findAll('[data-shape]')) await openInstance(w, block.attributes('data-shape')!)
-      for (const t of visibleAndAccessibleText(w)) expect(t).not.toMatch(/\d|[一二兩三四五六七八九十]+\s*(篇|個|條|種)/)
-      // 圖裡的文字（名稱）也沒有數字
-      for (const t of w.findAll('svg text')) expect(t.text()).not.toMatch(/\d/)
+      for (const t of visibleAndAccessibleText(w)) expect(t).not.toMatch(COUNT)
+      for (const t of w.findAll('svg text')) expect(t.text()).not.toMatch(COUNT)
     }
+  })
+
+  it('它應該讓「數量」的檢查擋得住計數、放得過名稱裡的數字', () => {
+    for (const t of ['3 篇文章', '26 個來源', '兩篇文章都談 Vue', '十二個實作', '共 4 條', '2種']) expect(t).toMatch(COUNT)
+    for (const t of ['Vite 8 公告', 'html5-qrcode', 'Vue 3', 'Nuxt 3', 'isbn3', '實例：都談 Vue 的文章']) expect(t).not.toMatch(COUNT)
   })
 
   it('它應該收合時不畫實例圖，展開才畫真名，收起來再拿掉', async () => {

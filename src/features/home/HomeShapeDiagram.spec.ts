@@ -124,6 +124,32 @@ describe('HomeShapeDiagram：實例圖點條目標出它的路', () => {
     expect(b.find('svg').classes()).not.toContain('is-pinned')
   })
 
+  it('它應該讓點名稱（含名稱底下的小字）等於點這個條目，名稱那一層不報讀、不在 Tab 順序裡', async () => {
+    const w = await mountDiagram('diverge')
+    const svg = w.find('svg')
+    const hit = w.find('[data-label-hit-for="technique-45"]')
+    expect(hit.exists()).toBe(true)
+    await hit.trigger('click')
+    expect(svg.classes()).toContain('is-pinned')
+    expect(nodeEl(w, 'technique-45').attributes('aria-pressed')).toBe('true')
+    expect(readout(w).text()).toBe('技術 · vite')
+    // 點名稱不會冒泡成「點空白處」；再點一次名稱取消
+    await hit.trigger('click')
+    expect(svg.classes()).not.toContain('is-pinned')
+    // 點範例文章的名稱
+    await w.find('[data-label-hit-for="documentation-13"]').trigger('click')
+    expect(readout(w).text()).toContain('〈前端建置工具與部署概念問答整理〉')
+    // 名稱那一層 aria-hidden，點擊範圍本身沒有 tabindex、role
+    expect(hit.element.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect(hit.attributes('tabindex')).toBeUndefined()
+    expect(hit.attributes('role')).toBeUndefined()
+    // 省略節點沒有名稱點擊範圍；抽象圖也沒有
+    const imp = await mountDiagram('import')
+    expect(imp.find('[data-label-hit-for="import-ellipsis"]').exists()).toBe(false)
+    const abs = await mountDiagram('import', 'abstract')
+    expect(abs.find('.label-hit').exists()).toBe(false)
+  })
+
   it('它應該讓省略節點不能點、不報讀，也不在 Tab 順序裡', async () => {
     const w = await mountDiagram('import')
     const more = w.find('.node.is-more')

@@ -6,6 +6,10 @@ import prodFixture from './homeBehaviorShapesProdFixture.json'
 import devFixture from './homeBehaviorShapesDevFixture.json'
 import {
   DEAD_END_TEXT,
+  SHAPE_LABEL_PX,
+  SHAPE_LINE_PX,
+  SHAPE_SUB_LINE_PX,
+  SHAPE_SUB_PX,
   abstractLayoutInput,
   abstractStrokeWidth,
   clipLabel,
@@ -149,14 +153,25 @@ describe('layoutShape：三種形狀、兩種寬度都放得進容器', () => {
 })
 
 describe('名稱斷行與截斷', () => {
-  it('它應該讓中文在任一字間斷行、英文單字不拆，標點不放在行首', () => {
+  it('它應該讓中文在任一字間斷行、英文單字不拆、連字號後面可斷，標點不放在行首', () => {
     const lines = wrapLabel('網頁介面動態設計：時長、曲線與適用範圍整理', 13 * 8, measure)
     expect(lines.join('')).toBe('網頁介面動態設計：時長、曲線與適用範圍整理')
     expect(lines.every((t) => !/^[：、，。）〉」]/.test(t))).toBe(true)
     expect(lines[0]).toBe('網頁介面動態設計：')
     // 英文單字不拆：寬度放不下一個單字時整個單字自成一行
     expect(wrapLabel('Vue Router：不同的歷史模式', 40, measure)[0]).toBe('Vue')
-    expect(wrapLabel('laravel-migration-visualizer', 50, measure)).toEqual(['laravel-migration-visualizer'])
+    // 駝峰式的大寫字母前面可斷，連續大寫不拆
+    expect(wrapLabel('Laravel-LearningLibrary', 50, measure)).toEqual(['Laravel-', 'Learning', 'Library'])
+    expect(wrapLabel('Laravel-LearningLibrary', 100, measure)).toEqual(['Laravel-', 'Learning', 'Library'])
+    expect(wrapLabel('CSS', 10, measure)).toEqual(['CSS'])
+    expect(wrapLabel('JavaScript', 500, measure)).toEqual(['JavaScript'])
+    // 連字號後面可斷：手機右欄 100px 放得下兩段就放兩段
+    expect(wrapLabel('spa-github-pages', 100, measure)).toEqual(['spa-github-', 'pages'])
+    expect(wrapLabel('laravel-migration-visualizer', 100, measure)).toEqual(['laravel-', 'migration-', 'visualizer'])
+    // 放得下就不斷
+    expect(wrapLabel('my-dev-grid-front', 200, measure)).toEqual(['my-dev-grid-front'])
+    // 連字號開頭、連續連字號、英文中文混排都不會掉字
+    for (const t of ['-x', 'a--b', 'Vite 8 公告', 'html5-qrcode', '']) expect(wrapLabel(t, 30, measure).join('').replace(/\s/g, '')).toBe(t.replace(/\s/g, ''))
   })
 
   it('它應該把放不下的長英文名稱截斷加「…」，放得下的不動', () => {
@@ -166,11 +181,44 @@ describe('名稱斷行與截斷', () => {
     expect(measure(clipped, 400)).toBeLessThanOrEqual(100)
   })
 
-  it('它應該在手機實例圖把截斷用在拆不開的長名稱上（右欄最多 100px）', () => {
-    const l = lay(instanceLayoutInput(shapeOf('diverge')), PHONE)
-    const n = l.nodes.find((x) => x.id === 'implementation-17')!
-    expect(n.lines).toHaveLength(1)
-    expect(n.lines[0]!.endsWith('…')).toBe(true)
+  it('它應該在手機實例圖把帶連字號的長名稱分行顯示全名，不截斷（右欄最多 100px）', () => {
+    const div = lay(instanceLayoutInput(shapeOf('diverge')), PHONE)
+    const lines = (id: string) => div.nodes.find((x) => x.id === id)!.lines
+    expect(lines('implementation-17')).toEqual(['laravel-', 'migration-', 'visualizer'])
+    expect(lines('implementation-7')).toEqual(['business-card-', 'generator'])
+    expect(lines('implementation-5')).toEqual(['Laravel-', 'Learning', 'Library'])
+    const imp = lay(instanceLayoutInput(shapeOf('import')), PHONE)
+    expect(imp.nodes.find((x) => x.label === 'spa-github-pages')!.lines).toEqual(['spa-github-', 'pages'])
+    // 三種形狀的實例圖在手機上都沒有被截斷的名稱
+    for (const key of ['import', 'diverge', 'converge'] as const) {
+      const l = lay(instanceLayoutInput(shapeOf(key)), PHONE)
+      expect(l.nodes.flatMap((n) => n.lines).filter((t) => t.endsWith('…') && t !== '…'), key).toEqual([])
+    }
+  })
+
+  it('它應該讓名稱底下的小字跟名稱一樣 13px，一行 16px，算進名稱的高度', () => {
+    expect(SHAPE_SUB_PX).toBe(13)
+    expect(SHAPE_SUB_PX).toBe(SHAPE_LABEL_PX)
+    expect(SHAPE_SUB_LINE_PX).toBe(16)
+    const l = lay(instanceLayoutInput(shapeOf('import')), PHONE)
+    const anchor = l.nodes.find((n) => n.role === 'anchor')!
+    expect(anchor.box[3] - anchor.box[1]).toBe(anchor.lines.length * SHAPE_LINE_PX + SHAPE_SUB_LINE_PX)
+  })
+
+  it('它應該讓字變大後名稱彼此不重疊（同一欄上下相鄰的名稱框不交疊）', () => {
+    for (const s of shapes()) {
+      for (const input of [abstractLayoutInput(s), instanceLayoutInput(s)]) {
+        for (const w of [DESKTOP, PHONE]) {
+          const l = lay(input, w)
+          for (let c = 0; c < input.columnCount; c++) {
+            const col = l.nodes.filter((n) => n.column === c && n.role !== 'ellipsis')
+            for (let i = 1; i < col.length; i++) {
+              expect(col[i]!.box[1], `${s.key} ${w} ${col[i]!.label}`).toBeGreaterThanOrEqual(col[i - 1]!.box[3])
+            }
+          }
+        }
+      }
+    }
   })
 })
 

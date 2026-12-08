@@ -1172,7 +1172,7 @@ watch(
       pathEdgeKeys = new Set(path.edges.map((e) => linkKey(e.source, e.target)))
       // 找到路徑就把鏡頭帶過去，只框路徑上的節點。還沒收斂前交給第一次框景處理。
       if (!settling.value) {
-        // 等路線卡換完內容（高度可能不同，畫布會跟著被推動）再量視窗內看得到的範圍
+        // 首頁模式：等這一輪畫面更新完（版面高度可能變，畫布會跟著被推動）再量視窗內看得到的範圍
         if (props.homeMode) void nextTick(() => revealRoute(400))
         else fitView(400, (n) => pathNodeIds?.has(n.id) ?? false)
       }

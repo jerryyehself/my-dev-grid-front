@@ -30,7 +30,8 @@ export const MIN_SHAPE_ARTICLES = 3
 export const INSTANCE_SOURCE_LIMIT = 3
 
 /**
- * 整理資料的實例優先畫這幾個來源（站主 12-08 指定的代表；標題是引文入庫時存的頁面標題）。
+ * 整理資料的實例優先畫這幾個來源（標題是引文入庫時存的頁面標題）。站主只定了「只畫 3 個、其他用刪節號」，
+ * 畫哪三個沒有指定；這三個是做預覽稿時挑的。
  * 範例文章的來源裡找不到的跳過，不足的依 pickInstanceSources 的規則補滿。
  */
 export const PREFERRED_INSTANCE_SOURCES: readonly string[] = [

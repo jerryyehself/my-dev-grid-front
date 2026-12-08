@@ -8,6 +8,8 @@ import type { BehaviorShape } from './homeBehaviorShapes'
 import { KIND_GLYPH, KIND_GLYPH_BOX } from './homeKindGlyph'
 import {
   SHAPE_LABEL_PX,
+  SHAPE_LINE_PX,
+  SHAPE_SUB_LINE_PX,
   SHAPE_SUB_PX,
   abstractLayoutInput,
   instanceLayoutInput,
@@ -230,7 +232,7 @@ const glyphTransform = (n: PlacedShapeNode) =>
                 :key="i"
                 class="label"
                 :x="n.textX"
-                :y="n.box[1] + 16 * (i + 0.5)"
+                :y="n.box[1] + SHAPE_LINE_PX * (i + 0.5)"
                 :text-anchor="n.textAnchor"
                 dominant-baseline="central"
                 :font-weight="n.weight"
@@ -241,12 +243,24 @@ const glyphTransform = (n: PlacedShapeNode) =>
                 v-if="n.sub"
                 class="label label-sub"
                 :x="n.textX"
-                :y="n.box[1] + 16 * n.lines.length + 7"
+                :y="n.box[1] + SHAPE_LINE_PX * n.lines.length + SHAPE_SUB_LINE_PX / 2"
                 :text-anchor="n.textAnchor"
                 dominant-baseline="central"
                 :font-size="SHAPE_SUB_PX"
                 >{{ n.sub }}</text
               >
+              <!-- 實例圖：點名稱等於點這個條目（手機上圓點小，手指常點在名稱上）。只給指標用，
+                   鍵盤與報讀照舊走條目本身（這一層 aria-hidden） -->
+              <rect
+                v-if="interactive"
+                class="label-hit"
+                :data-label-hit-for="n.id"
+                :x="n.box[0] - 3"
+                :y="n.box[1] - 1"
+                :width="n.box[2] - n.box[0] + 6"
+                :height="n.box[3] - n.box[1] + 2"
+                @click.stop="toggle(n.id)"
+              />
             </template>
           </g>
         </g>
@@ -383,6 +397,11 @@ const glyphTransform = (n: PlacedShapeNode) =>
 }
 .plate {
   fill: var(--bg-page);
+}
+/* 名稱的點擊範圍：看不見，蓋住整塊名稱（含小字） */
+.label-hit {
+  fill: transparent;
+  cursor: pointer;
 }
 /* 點了一個條目：經過它的路用強調色，其他淡掉（不拿掉） */
 .is-pinned .edge:not(.is-hot) {
