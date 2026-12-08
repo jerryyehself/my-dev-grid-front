@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { GraphDto } from '@/api/graph'
+import type { GraphDto, GraphNodeType } from '@/api/graph'
 import { estimateLabelWidth } from '@/features/articles/mindmap/measureLabel'
 import { buildBehaviorShapes, type BehaviorShape, type BehaviorShapeKey } from './homeBehaviorShapes'
 import prodFixture from './homeBehaviorShapesProdFixture.json'
@@ -266,6 +266,144 @@ describe('名稱斷行與截斷', () => {
     const wide = lay(instanceLayoutInput(shapeOf('diverge')), DESKTOP)
     expect(wide.nodes.find((n) => n.deadEnd)!.subLines).toEqual([DEAD_END_TEXT])
     expect(wide.nodes.find((n) => n.label === 'github-pages')!.lines).toEqual(['github-pages'])
+  })
+})
+
+describe('名稱斷行：不吃字、不拆固定用語、帶重音的字母算進單字', () => {
+  const TITLE = '繁體中文網頁長文排版：行高、字級、行長與段距的依據整理'
+  // 容器寬度 280（320 寬手機再窄一點）到桌機；每種形狀、實例與抽象
+  const widths = [...Array(200).keys()].map((i) => 280 + i * 4)
+  const everyLayout = (fn: (l: ShapeLayout, key: string) => void) => {
+    for (const s of shapes())
+      for (const input of [abstractLayoutInput(s), instanceLayoutInput(s)])
+        for (const w of widths) fn(lay(input, w), `${s.key} ${input.interactive ? '實例' : '抽象'} ${w}`)
+  }
+  const node = (id: string, label: string, column: number, type: GraphNodeType = 'documentation') => ({
+    id,
+    label,
+    type,
+    column,
+    role: 'member' as const,
+    sub: null,
+    deadEnd: false,
+  })
+  const input3 = (label: string, last = 'my-dev-grid-front'): ShapeLayoutInput => ({
+    columnCount: 3,
+    interactive: true,
+    nodes: [node('a', label, 0), node('b', 'CSS', 1, 'technique'), node('c', last, 2, 'implementation')],
+    edges: [
+      { source: 'a', target: 'b', strokeWeight: null, ellipsis: false },
+      { source: 'b', target: 'c', strokeWeight: null, ellipsis: false },
+    ],
+  })
+
+  it('它應該讓「沒有實作使用」只斷在詞之間，不把「實作」拆開', () => {
+    let seen = 0
+    everyLayout((l, key) => {
+      for (const n of l.nodes.filter((x) => x.deadEnd)) {
+        seen++
+        expect(n.subLines.join(''), key).toBe(DEAD_END_TEXT)
+        // 「實」不在行尾、「作」不在行首
+        expect(
+          n.subLines.some((t) => t.endsWith('實') || t.startsWith('作')),
+          key,
+        ).toBe(false)
+        expect(
+          n.subLines.every((t) => !t.endsWith('…')),
+          key,
+        ).toBe(true)
+      }
+    })
+    expect(seen).toBeGreaterThan(0)
+    // 窄欄（320 寬手機，容器 288）分成「沒有實作｜使用」，不是「沒有實／作使用」
+    const dead = lay(instanceLayoutInput(shapeOf('diverge')), 288).nodes.find((n) => n.deadEnd)!
+    expect(dead.subLines).toEqual(['沒有實作', '使用'])
+    // 欄再窄也只在詞之間斷（三行）
+    expect(wrapLabel(DEAD_END_TEXT, 30, measure, 400).join('')).toBe(DEAD_END_TEXT)
+  })
+
+  it('它應該在窄手機把繁體中文長標題每個字都留著：不截斷、不丟字，標點不在行首', () => {
+    for (const extra of ['', '（二）', '、續']) {
+      for (let w = 260; w <= 1072; w += 2) {
+        const lines = lay(input3(TITLE + extra), w).nodes.find((n) => n.id === 'a')!.lines
+        expect(lines.join(''), `${w}`).toBe(TITLE + extra)
+        expect(
+          lines.every((t) => !/^[：、，。）〉」]/.test(t)),
+          `${w} 標點在行首`,
+        ).toBe(true)
+      }
+    }
+    // 320 寬手機（容器 288）：標點黏在前一行，那一行多出標點一個字寬，不截斷，「版：」「級、」都在
+    const lines = lay(input3(TITLE), 288).nodes.find((n) => n.id === 'a')!.lines
+    expect(lines.length).toBeGreaterThan(3)
+    expect(lines.some((t) => t.includes('版：'))).toBe(true)
+    expect(lines.some((t) => t.includes('級、'))).toBe(true)
+    // 粗體的範例文章也一樣：換行用 600 字重量，不會 400 放得下、600 變寬被截掉
+    const anchor = input3('前端建置工具與部署概念問答整理')
+    anchor.nodes[0]!.role = 'anchor'
+    for (let w = 260; w <= 600; w += 2)
+      expect(lay(anchor, w).nodes[0]!.lines.join(''), `${w}`).toBe('前端建置工具與部署概念問答整理')
+    // 真資料的各形狀、各寬度：被截斷的只有純英文的單字，其餘的名稱每個字都在
+    everyLayout((l, key) => {
+      for (const n of l.nodes.filter((x) => x.role !== 'ellipsis')) {
+        if (n.lines.some((t) => t.endsWith('…')))
+          expect(
+            n.lines.filter((t) => t.endsWith('…')).every((t) => /^[\x20-\x7e]+…$/.test(t)),
+            key + n.label,
+          ).toBe(true)
+        else expect(n.lines.join('').replace(/\s/g, ''), key + n.label).toBe(n.label.replace(/\s/g, ''))
+      }
+    })
+  })
+
+  it('它應該只在一個拆不開的英文單字放不下時才截斷，其他字一個都不丟', () => {
+    // 標點黏在前一行：寬度不論多少，字都在、標點不在行首
+    const t = '一二三四五六七八九：十二三四五六七八九、十'
+    for (let w = 40; w <= 200; w++) {
+      const lines = wrapLabel(t, w, measure)
+      expect(lines.join(''), `${w}`).toBe(t)
+      expect(
+        lines.every((x) => !/^[：、]/.test(x)),
+        `${w}`,
+      ).toBe(true)
+    }
+    // 拆不開的單字加標點：整行多出標點，不截斷
+    expect(wrapLabel('Laravel：說明', 50, measure)).toEqual(['Laravel：', '說明'])
+    let glued = 0
+    for (let w = 212; w <= 400; w++) {
+      const lines = lay(input3('Laravel：說明', 'CSS'), w).nodes.find((n) => n.id === 'a')!.lines
+      expect(lines.join(''), `${w}`).toBe('Laravel：說明')
+      if (lines[0] === 'Laravel：') glued++
+    }
+    expect(glued).toBeGreaterThan(0)
+    // 真的拆不開又放不下：截斷，「…」留著
+    const clipped = lay(input3('laravel-migration-visualizerXXXXXXXXXXXXXXXXXXXXXXXXXXXX'), 358).nodes.find(
+      (n) => n.id === 'a',
+    )!.lines
+    expect(clipped.some((x) => x.endsWith('…'))).toBe(true)
+  })
+
+  it('它應該讓英文斷行單位用 Unicode 大小寫：ASCII 照舊，帶重音的字母不被逐字拆開', () => {
+    // 寬度給 1，每個斷行單位自成一行，看到的就是單位怎麼切
+    const units = (t: string) => wrapLabel(t, 1, measure)
+    expect(units('CSS')).toEqual(['CSS'])
+    expect(units('APIServer')).toEqual(['API', 'Server'])
+    expect(units('HTML5')).toEqual(['HTML5'])
+    expect(units('ES2015')).toEqual(['ES2015'])
+    expect(units('v1.6.0')).toEqual(['v1.6.0'])
+    expect(units('Vite 8公告')).toEqual(['Vite', '8', '公', '告'])
+    expect(units('spa-github-pages')).toEqual(['spa-', 'github-', 'pages'])
+    expect(units('Laravel-LearningLibrary')).toEqual(['Laravel-', 'Learning', 'Library'])
+    expect(units('LearningLibrary')).toEqual(['Learning', 'Library'])
+    // 帶重音的字母算進單字
+    expect(units('Élan')).toEqual(['Élan'])
+    expect(units('ÜberTool')).toEqual(['Über', 'Tool'])
+    expect(units('Ångström')).toEqual(['Ångström'])
+    expect(units('naïve-café')).toEqual(['naïve-', 'café'])
+    expect(units('ÉCOLE')).toEqual(['ÉCOLE'])
+    expect(units('ÉcoleNormale')).toEqual(['École', 'Normale'])
+    // 中文仍然一個字一個單位
+    expect(units('繁體中文')).toEqual(['繁', '體', '中', '文'])
   })
 })
 
