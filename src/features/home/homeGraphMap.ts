@@ -1,4 +1,4 @@
-import type { GraphDto, GraphLayoutRingKey, GraphNodeType, GraphPathDto } from '@/api/graph'
+import type { GraphDto, GraphLayoutRingKey, GraphNodeType } from '@/api/graph'
 import { LABEL_MAX_WIDTH_PX, truncateLabel } from '@/features/graph/labels'
 
 // 首頁網路圖：同心圓、只能看。座標全部來自後端（GET /api/graph 的 x、y 與 layout，後端
@@ -86,7 +86,7 @@ export interface HomeGraphMap {
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
-/** 無向邊的鍵：兩端排序後接起來，路線的邊跟圖上的邊用同一個鍵比對 */
+/** 無向邊的鍵：兩端排序後接起來，同一對節點不管資料裡哪個方向都是同一個鍵 */
 export function edgeKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`
 }
@@ -366,17 +366,6 @@ export function placeNodeLabels(opts: {
     out.push({ id: n.id, text, side, x, y, anchor })
   }
   return out
-}
-
-/** 路線亮起的範圍：路線上的節點與相鄰兩站之間的邊（只算圖上畫得出來的） */
-export function routeHighlight(
-  route: GraphPathDto | null,
-  map: HomeGraphMap,
-): { nodes: Set<string>; edges: Set<string> } | null {
-  if (!route?.found || !route.nodes.length) return null
-  const nodes = new Set(route.nodes.map((n) => n.id).filter((id) => map.neighbors.has(id)))
-  if (!nodes.size) return null
-  return { nodes, edges: new Set(route.edges.map((e) => edgeKey(e.source, e.target))) }
 }
 
 /**

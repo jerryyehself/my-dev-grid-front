@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import type { GraphPathDto } from '@/api/graph'
 import { graphNodeLink } from '@/components/graphNodeLink'
 import { measureLabelWidth } from '@/features/articles/mindmap/measureLabel'
-import GraphLegendDots from '@/features/graph/GraphLegendDots.vue'
+import { FAMILY_COLOR } from '@/api/ontology'
+import type { GraphNodeType } from '@/api/graph'
 import { nodeKindLabel } from '@/features/graph/graphTypes'
 import {
   HIT_RADIUS_PX,
@@ -13,22 +13,20 @@ import {
   nearestNode,
   placeNodeLabels,
   placeNodes,
-  routeHighlight,
   selectionScope,
   type HomeGraphMap,
 } from './homeGraphMap'
+import { KIND_GLYPH } from './homeKindGlyph'
 
 // 首頁網路圖：同心圓，只能看。後端排好的座標畫成 SVG，圈是依連結數分的（連結最多的在中心），
-// 圈上不標名字、淡淡的線只是位置的參考；節點是什麼類別只靠顏色分，圖下面一行說明顏色。
+// 圈上不標名字、淡淡的線只是位置的參考；節點是什麼類別只靠顏色分，圖下面一行說明三種類別（圖示跟行為模式同一組）。
 // 沒有縮放平移、沒有外框、沒有控制項。桌機與手機畫同一張，容器寬度決定縮放（圖裡的單位就是螢幕 px）；
 // 節點名稱照優先序一個一個擺，擺不下的不畫（手機上畫得少，點節點看名稱）。
 // 互動只有一種：點（或鍵盤按 Enter／空白）一個節點，圖下面一行寫出它的名稱與連結，圖上只留它、
 // 它的鄰居與碰到它的線，其他整個拿掉（不是淡化，也沒有動畫）；再點一次、點空白處或按 Esc 回到完整的圖。
-// 沒有選取時，路線卡目前那一條在圖上亮起。節點之間用方向鍵走訪，Tab 只停在一個節點上。
+// 節點之間用方向鍵走訪，Tab 只停在一個節點上。
 const props = defineProps<{
   map: HomeGraphMap
-  /** 路線卡目前這一條（沒有路線就是 null） */
-  route: GraphPathDto | null
   label: string
 }>()
 
@@ -69,10 +67,6 @@ const visibleEdges = computed(() =>
   scope.value ? props.map.edges.filter((e) => scope.value!.edges.has(e.key)) : props.map.edges,
 )
 const visibleIds = computed(() => new Set(visibleNodes.value.map((n) => n.id)))
-
-// 路線：只把路線上的線與節點外框換成強調色，其他不動。選取中不顯示路線
-const routeLit = computed(() => routeHighlight(props.route, props.map))
-const showRoute = computed(() => !selectedId.value && !!routeLit.value)
 
 // 名稱優先序的第一順位：選取的、滑過的、鍵盤聚焦的節點與它的鄰居（都沒有就是空的）
 const hoverId = ref<string | null>(null)
@@ -186,6 +180,12 @@ function onNodeKeydown(ev: KeyboardEvent, id: string) {
   }
 }
 
+const LEGEND: { type: GraphNodeType; label: string }[] = [
+  { type: 'documentation', label: '文件' },
+  { type: 'technique', label: '技術' },
+  { type: 'implementation', label: '實作' },
+]
+
 const edgePos = (source: string, target: string) => {
   const a = byId.value.get(source)!
   const b = byId.value.get(target)!
@@ -214,7 +214,7 @@ const edgePos = (source: string, target: string) => {
             v-for="e in visibleEdges"
             :key="e.key"
             class="edge"
-            :class="{ 'is-hot': selectedId ? true : showRoute && routeLit?.edges.has(e.key) }"
+            :class="{ 'is-hot': !!selectedId }"
             v-bind="edgePos(e.source, e.target)"
           />
         </g>
@@ -223,7 +223,7 @@ const edgePos = (source: string, target: string) => {
             v-for="n in visibleNodes"
             :key="n.id"
             class="node"
-            :class="{ 'is-selected': n.id === selectedId, 'is-route': showRoute && routeLit?.nodes.has(n.id) }"
+            :class="{ 'is-selected': n.id === selectedId }"
             :tabindex="n.id === tabStopId ? 0 : -1"
             role="button"
             :aria-label="nodeAria(n.id)"
@@ -259,10 +259,22 @@ const edgePos = (source: string, target: string) => {
       </svg>
     </div>
 
-    <!-- 顏色說明：節點是什麼類別只靠顏色分，用跟節點同一份的色點 -->
-    <p class="m-0 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-(--text-ink-muted)">
-      <span>節點顏色代表類別</span>
-      <GraphLegendDots />
+    <!-- 類別說明：節點是什麼類別只靠顏色分。圖示跟下面行為模式圖裡的同一組，顏色照 FAMILY_COLOR（跟節點同一份）。
+         /graph 的圖例不改，維持色點 -->
+    <p class="m-0 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm text-(--text-ink-muted)">
+      <span v-for="k in LEGEND" :key="k.type" class="inline-flex items-center gap-1.5" :data-legend-kind="k.type">
+        <svg
+          class="legend-icon"
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          aria-hidden="true"
+          :style="{ stroke: FAMILY_COLOR[k.type] }"
+        >
+          <path :d="KIND_GLYPH[k.type]" />
+        </svg>
+        {{ k.label }}
+      </span>
     </p>
 
     <!-- 讀出列：選取的節點的名稱與連結，固定放在圖下面、固定高度，內容變化不推動版面 -->
@@ -293,14 +305,14 @@ const edgePos = (source: string, target: string) => {
 
 <style scoped>
 /* 色值全部是 variables.css 的 token。沒有框、沒有底色，圖直接放在頁面底色上。
-   顏色分工：--text-accent＝選取的節點與它的線、路線。 */
+   顏色分工：--text-accent＝選取的節點與它的線。 */
 .orbit {
   fill: none;
   stroke: var(--text-ink-muted);
   stroke-width: 1px;
   opacity: 0.22;
 }
-/* 線細一點、淡一點：圖中心的線很密，太粗的線會從名稱中間穿過去。選取與路線的線照舊是完整的強調色 */
+/* 線細一點、淡一點：圖中心的線很密，太粗的線會從名稱中間穿過去。選取的線照舊是完整的強調色 */
 .edge {
   stroke: var(--edge-real);
   stroke-width: 1px;
@@ -331,7 +343,7 @@ const edgePos = (source: string, target: string) => {
   cursor: pointer;
   outline: none;
 }
-/* 選取與路線的外框畫在節點外面（r+3），不壓在節點邊上：壓在節點上時，淺色主題的強調色對文件節點的底色
+/* 選取的外框畫在節點外面（r+3），不壓在節點邊上：壓在節點上時，淺色主題的強調色對文件節點的底色
    對比只有 1.2:1，看不出來 */
 .mark-ring {
   display: none;
@@ -339,8 +351,7 @@ const edgePos = (source: string, target: string) => {
   stroke: var(--text-accent);
   stroke-width: 2px;
 }
-.node.is-selected .mark-ring,
-.node.is-route .mark-ring {
+.node.is-selected .mark-ring {
   display: block;
 }
 /* 焦點框不做動畫，鍵盤聚焦時直接出現 */
@@ -352,6 +363,13 @@ const edgePos = (source: string, target: string) => {
 }
 .node:focus-visible .focus-ring {
   display: block;
+}
+/* 類別說明的線條圖示：16px，線寬 1.8（24×24 原圖單位） */
+.legend-icon {
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .node-label {
   font-family: var(--font-sans);

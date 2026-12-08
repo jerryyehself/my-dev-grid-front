@@ -1,38 +1,29 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
-import { RouterLink } from 'vue-router'
+import { onMounted, ref, shallowRef } from 'vue'
 import { fetchGraphOrDemo, type GraphDto } from '@/api/graph'
+import HomeBehaviorPanel from './HomeBehaviorPanel.vue'
 import HomeNewEntries from './HomeNewEntries.vue'
-import HomeRouteCard from './HomeRouteCard.vue'
 import KnowledgeGraphPanel from './KnowledgeGraphPanel.vue'
-import { buildHomeRoutes, canSwitchRoute, nextRouteIndex, type HomeRoute } from './homeRoute'
 
-// 首頁（C 版，路線當主角）。第一眼：主題句＋路線卡＋最新收錄；第二：知識網路圖（路線在圖上亮起），
-// 同一屏內看得到。圖譜資料在這裡取一次，路線卡跟圖共用同一份。
+// 首頁。由上往下：主題句（H1）、最新收錄、知識網路（同心圓）、行為模式（同一種路徑出現在多篇文章裡）。
+// 圖譜資料在這裡取一次，同心圓跟行為模式共用同一份。
+// 頁底不放「全部實作／全部文章」連結：導覽列已經有 ARTICLES、PROJECTS（站主 12-08）。
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const dto = shallowRef<GraphDto | null>(null)
-const routes = shallowRef<HomeRoute[]>([])
-const routeIndex = ref(0)
-
-const route = computed(() => routes.value[routeIndex.value] ?? null)
-const canSwitch = computed(() => canSwitchRoute(routes.value.length))
 
 onMounted(async () => {
   // fetchGraphOrDemo() 正常打真的 API；載入失敗時才退回存好的資料快照，並回報 loadError
   const { dto: data, loadError: error } = await fetchGraphOrDemo()
   loadError.value = error
   dto.value = data
-  routes.value = buildHomeRoutes(data)
   loading.value = false
 })
 
-function switchRoute() {
-  routeIndex.value = nextRouteIndex(routeIndex.value, routes.value.length)
-}
-
-const MORE_LINK =
-  'inline-flex items-center min-h-11 text-(length:--type-label-size) tracking-[0.05em] text-(--text-ink-muted) hover:text-(--text-accent)'
+// 兩個區塊的 H2：跟 H1 同一套展示字，28px／手機 24px（首頁預覽第 5 版）。
+// font-bold、block 要寫明：全站 .global-page-wrapper h2 預設是 800 字重、flex 排版
+const SECTION_TITLE =
+  'block m-0 mb-4 font-display font-bold break-keep tracking-[0.01em] text-[28px] leading-9 max-sm:text-2xl max-sm:leading-8 text-(--text-ink-main)'
 </script>
 
 <template>
@@ -50,26 +41,18 @@ const MORE_LINK =
       一位圖資背景<wbr />後端工程師的<wbr />工作心智模式
     </h1>
 
-    <!-- 載入中先佔住卡片的位置，載入完成時版面才不會跳 -->
-    <div
-      v-if="loading"
-      aria-hidden="true"
-      class="w-full min-h-[132px] rounded-xl border border-(--border-shelf) bg-(--bg-folder)"
-    ></div>
-    <HomeRouteCard v-else :route="route" :can-switch="canSwitch" @switch="switchRoute" />
-
     <HomeNewEntries />
 
-    <KnowledgeGraphPanel
-      :dto="dto"
-      :loading="loading"
-      :load-error="loadError"
-      :route="route?.path ?? null"
-    />
+    <!-- 最新收錄到「知識網路」：40px。扣掉 flex 的 gap（手機 12、桌機 16）與最新收錄自己的下邊距（手機 4、桌機 8） -->
+    <section aria-labelledby="home-graph-title" class="mt-6 sm:mt-4">
+      <h2 id="home-graph-title" :class="SECTION_TITLE">知識網路</h2>
+      <!-- 標題到圖：標題下邊距 16＋24（首頁預覽第 5 版） -->
+      <KnowledgeGraphPanel class="mt-6" :dto="dto" :loading="loading" :load-error="loadError" />
+    </section>
 
-    <nav class="flex flex-wrap gap-x-6">
-      <RouterLink to="/projects" :class="MORE_LINK">全部實作 →</RouterLink>
-      <RouterLink to="/articles" :class="MORE_LINK">全部文章 →</RouterLink>
-    </nav>
+    <section aria-labelledby="home-shapes-title">
+      <h2 id="home-shapes-title" :class="SECTION_TITLE">行為模式</h2>
+      <HomeBehaviorPanel :dto="dto" :loading="loading" :load-error="loadError" />
+    </section>
   </main>
 </template>
