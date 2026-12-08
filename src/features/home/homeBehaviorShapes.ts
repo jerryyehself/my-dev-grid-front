@@ -21,7 +21,7 @@ import { CATEGORY_LABEL } from '@/features/projects/useProjectsFilter'
 //   而這個實作的座標是 null」；整份資料都沒座標（舊版後端、排版暫時出錯）時無從分辨，一律當公開。
 //   上次排版之後才加入的公開實作座標也是 null，會暫時被排除，到下次排版就恢復
 // - 一種形狀要出現在 3 篇以上文章才輸出，不到的不回傳
-// - 輸出裡沒有任何給畫面顯示的數量：名稱、說明都不帶數字，數字欄位只有欄位位置（column）和畫線粗細（strokeWeight）
+// - 輸出裡沒有任何給畫面顯示的數量：名稱不帶數字，數字欄位只有欄位位置（column）和畫線粗細（strokeWeight）
 
 /** 一種形狀至少要出現在幾篇已發布文章，才算行為模式 */
 export const MIN_SHAPE_ARTICLES = 3
@@ -88,8 +88,6 @@ export interface BehaviorShape {
   key: BehaviorShapeKey
   /** 形狀名稱：整理資料、延伸應用、常用技術 */
   title: string
-  /** 一句行為描述 */
-  description: string
   columnCount: number
   abstract: { nodes: AbstractNode[]; edges: AbstractEdge[] }
   instance: {
@@ -100,21 +98,10 @@ export interface BehaviorShape {
   }
 }
 
-const SHAPE_TEXT: Record<
-  BehaviorShapeKey,
-  { title: string; description: string; columnCount: number }
-> = {
-  import: { title: '整理資料', description: '把多份外部資料整理成一篇文章。', columnCount: 2 },
-  diverge: {
-    title: '延伸應用',
-    description: '一篇文章談到幾類技術，各自用在實作裡。',
-    columnCount: 3,
-  },
-  converge: {
-    title: '常用技術',
-    description: '不同文章都談到同一項技術，它也用在實作裡。',
-    columnCount: 3,
-  },
+const SHAPE_TEXT: Record<BehaviorShapeKey, { title: string; columnCount: number }> = {
+  import: { title: '整理資料', columnCount: 2 },
+  diverge: { title: '延伸應用', columnCount: 3 },
+  converge: { title: '常用技術', columnCount: 3 },
 }
 
 const VERB = { cited: '被引用', about: '討論', usedBy: '被使用' } as const

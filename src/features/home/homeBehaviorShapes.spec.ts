@@ -46,10 +46,9 @@ describe('整理資料（develop 的引文資料）', () => {
     expect(keysOf(dev())).toEqual(['import'])
   })
 
-  it('它應該把形狀名稱與說明寫成行為描述', () => {
+  it('它應該把形狀名稱寫成行為名稱', () => {
     const s = shape()
     expect(s.title).toBe('整理資料')
-    expect(s.description).toBe('把多份外部資料整理成一篇文章。')
     expect(s.columnCount).toBe(2)
   })
 
@@ -119,10 +118,9 @@ describe('整理資料（develop 的引文資料）', () => {
 describe('延伸應用（正式站＋#270）', () => {
   const shape = () => shapeOf(prod(), 'diverge')
 
-  it('它應該把形狀名稱與說明寫成行為描述', () => {
+  it('它應該把形狀名稱寫成行為名稱', () => {
     const s = shape()
     expect(s.title).toBe('延伸應用')
-    expect(s.description).toBe('一篇文章談到幾類技術，各自用在實作裡。')
     expect(s.columnCount).toBe(3)
   })
 
@@ -204,10 +202,9 @@ describe('延伸應用（正式站＋#270）', () => {
 describe('常用技術（正式站＋#270）', () => {
   const shape = () => shapeOf(prod(), 'converge')
 
-  it('它應該把形狀名稱與說明寫成行為描述', () => {
+  it('它應該把形狀名稱寫成行為名稱', () => {
     const s = shape()
     expect(s.title).toBe('常用技術')
-    expect(s.description).toBe('不同文章都談到同一項技術，它也用在實作裡。')
     expect(s.columnCount).toBe(3)
   })
 
@@ -261,12 +258,11 @@ describe('常用技術（正式站＋#270）', () => {
 describe('輸出裡沒有給畫面顯示的數量（站主 12-07）', () => {
   const all = () => [...buildBehaviorShapes(prod()), ...buildBehaviorShapes(dev())]
 
-  it('它應該讓形狀名稱、說明、抽象圖的名稱、實例的「類型：次分類」都不含數字或「×」', () => {
+  it('它應該讓形狀名稱、抽象圖的名稱、實例的「類型：次分類」都不含數字或「×」', () => {
     expect(all()).toHaveLength(3)
     for (const s of all()) {
       const texts = [
         s.title,
-        s.description,
         ...s.abstract.nodes.map((n) => n.label),
         ...s.abstract.edges.map((e) => e.verb),
         ...s.instance.nodes.map((n) => n.kindLabel),
