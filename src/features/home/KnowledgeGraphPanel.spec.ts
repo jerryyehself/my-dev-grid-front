@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import type { GraphDto, GraphNodeDto, GraphPathDto } from '@/api/graph'
+import type { GraphDto, GraphNodeDto } from '@/api/graph'
 import graphDemoFixture from '@/data/graphDemoFixture.json'
 import KnowledgeGraphPanel from './KnowledgeGraphPanel.vue'
+import { KIND_GLYPH } from './homeKindGlyph'
 
 const CX = 500
 const CY = 500
@@ -66,10 +67,10 @@ const router = () =>
   })
 
 let wrappers: VueWrapper[] = []
-const mountPanel = async (dto: GraphDto | null, extra: { route?: GraphPathDto | null; loading?: boolean; loadError?: string | null } = {}) => {
+const mountPanel = async (dto: GraphDto | null, extra: { loading?: boolean; loadError?: string | null } = {}) => {
   const r = router()
   const wrapper = mount(KnowledgeGraphPanel, {
-    props: { dto, loading: extra.loading ?? false, loadError: extra.loadError ?? null, route: extra.route ?? null },
+    props: { dto, loading: extra.loading ?? false, loadError: extra.loadError ?? null },
     global: { plugins: [r] },
     attachTo: document.body,
   })
@@ -111,15 +112,26 @@ describe('首頁網路圖：同心圓、只能看', () => {
     expect(wrapper.findAll('.node-label')).toHaveLength(NODE_COUNT)
   })
 
-  it('它應該圖下面只有一行顏色說明：色點用節點的顏色、類別名稱照圖例', async () => {
+  it('它應該圖下面只有一行類別說明：只寫文件、技術、實作，配跟行為模式同一組的圖示，顏色照節點', async () => {
     const { wrapper } = await mountPanel(withLayout())
-    const legend = wrapper.findAll('p').find((p) => p.text().includes('節點顏色代表類別'))!
-    expect(legend.text().replace(/\s+/g, '')).toBe('節點顏色代表類別文件技術實作')
-    expect(legend.findAll('span[style]').map((d) => d.attributes('style'))).toEqual([
+    const legend = wrapper.findAll('p').find((p) => p.find('[data-legend-kind]').exists())!
+    expect(legend.text().replace(/\s+/g, '')).toBe('文件技術實作')
+    expect(wrapper.text()).not.toContain('節點顏色代表類別')
+    const items = legend.findAll('[data-legend-kind]')
+    expect(items.map((i) => i.attributes('data-legend-kind'))).toEqual(['documentation', 'technique', 'implementation'])
+    // 圖示是線條圖（跟行為模式圖裡的同一組路徑），線的顏色用節點同一份 token
+    expect(items.map((i) => i.find('svg').attributes('style'))).toEqual([
       expect.stringContaining('var(--node-doc)'),
       expect.stringContaining('var(--node-tech)'),
       expect.stringContaining('var(--node-impl)'),
     ])
+    expect(items.map((i) => i.find('path').attributes('d'))).toEqual([
+      KIND_GLYPH.documentation,
+      KIND_GLYPH.technique,
+      KIND_GLYPH.implementation,
+    ])
+    // 圖示不報讀，只念類別名稱
+    expect(items.every((i) => i.find('svg').attributes('aria-hidden') === 'true')).toBe(true)
     // 節點的顏色用同一份 token，只靠顏色分類別
     expect(wrapper.find('.disc-documentation').exists()).toBe(true)
   })
@@ -131,7 +143,7 @@ describe('首頁網路圖：同心圓、只能看', () => {
     expect(wrapper.find('button').exists()).toBe(false)
     expect(wrapper.find('canvas').exists()).toBe(false)
     expect(wrapper.text()).not.toMatch(/顯示設定|間接關聯|新收錄|縮放|\?/)
-    // 圖本身沒有框、底色、陰影（顏色說明的色點是圓的，不算在圖裡）
+    // 圖本身沒有框、底色、陰影
     expect(wrapper.find('svg').html()).not.toMatch(/border|shadow|rounded/)
   })
 
@@ -446,46 +458,6 @@ describe('首頁網路圖：鍵盤', () => {
   it('它應該給每個節點含類別與名稱的無障礙名稱', async () => {
     const { wrapper } = await mountPanel(withLayout())
     expect(wrapper.find('[data-node-id="documentation-4"]').attributes('aria-label')).toBe('官方文件：名稱 documentation-4')
-  })
-})
-
-describe('首頁網路圖：路線', () => {
-  const route: GraphPathDto = {
-    found: true,
-    nodes: [
-      { id: 'implementation-1', type: 'implementation', label: 'a' },
-      { id: 'technique-1', type: 'technique', label: 'b' },
-    ],
-    edges: [
-      {
-        source: 'implementation-1',
-        target: 'technique-1',
-        predicate: 'uses',
-        label: null,
-        relation_id: null,
-        storedDirection: 'forward',
-        hasDefinedReverse: true,
-      },
-    ],
-  }
-
-  it('它應該在沒有選取時亮起路線上的線與節點，其他照舊都在', async () => {
-    const { wrapper } = await mountPanel(withLayout(), { route })
-    expect(wrapper.findAll('.edge.is-hot')).toHaveLength(1)
-    expect(wrapper.findAll('.node.is-route')).toHaveLength(2)
-    expect(wrapper.findAll('.node')).toHaveLength(NODE_COUNT)
-  })
-
-  it('它應該在選取時讓路線退場，只有被選節點的線是強調色', async () => {
-    const { wrapper } = await mountPanel(withLayout(), { route })
-    await wrapper.find('[data-node-id="documentation-4"]').trigger('click')
-    expect(wrapper.findAll('.node.is-route')).toHaveLength(0)
-    expect(wrapper.findAll('.edge')).toHaveLength(wrapper.findAll('.edge.is-hot').length)
-  })
-
-  it('它應該沒有路線、路線沒找到時不亮', async () => {
-    const { wrapper } = await mountPanel(withLayout(), { route: { ...route, found: false } })
-    expect(wrapper.findAll('.edge.is-hot')).toHaveLength(0)
   })
 })
 

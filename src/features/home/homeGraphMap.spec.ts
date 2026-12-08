@@ -15,7 +15,6 @@ import {
   nodeRadiusPx,
   placeNodeLabels,
   placeNodes,
-  routeHighlight,
   selectionScope,
   type Geometry,
   type PlacedNode,
@@ -519,7 +518,7 @@ describe('placeNodeLabels：節點名稱', () => {
   })
 })
 
-describe('路線與選取的範圍', () => {
+describe('選取的範圍', () => {
   const m = build()
   it('它應該在選取時留下自己、鄰居、碰到自己的線，id 不在圖上回 null', () => {
     const s = selectionScope(m, 'technique-1')!
@@ -527,20 +526,5 @@ describe('路線與選取的範圍', () => {
     expect(s.edges).toEqual(new Set([edgeKey('implementation-1', 'technique-1'), edgeKey('documentation-1', 'technique-1')]))
     expect(selectionScope(m, 'documentation-2')).toBeNull()
     expect(selectionScope(m, null)).toBeNull()
-  })
-
-  it('它應該讓路線只算圖上畫得出來的節點，沒找到路線或沒有節點回 null', () => {
-    const route = {
-      found: true,
-      nodes: [
-        { id: 'documentation-1', type: 'documentation' as const, label: 'a' },
-        { id: 'documentation-2', type: 'documentation' as const, label: 'b' },
-      ],
-      edges: [],
-    }
-    expect(routeHighlight(route, m)!.nodes).toEqual(new Set(['documentation-1']))
-    expect(routeHighlight({ ...route, found: false }, m)).toBeNull()
-    expect(routeHighlight({ found: true, nodes: [], edges: [] }, m)).toBeNull()
-    expect(routeHighlight(null, m)).toBeNull()
   })
 })
