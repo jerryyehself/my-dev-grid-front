@@ -32,6 +32,11 @@ const LABEL_CLEAR_PX = 6
 const MIDDLE_LABEL_MIN_PX = 64
 /** 停住的路：名稱底下的小字 */
 export const DEAD_END_TEXT = '沒有實作使用'
+/**
+ * 「沒有實作使用」只能斷在這幾個詞之間（沒有｜實作｜使用）：「實作」是網站的固定用語（圖上一整欄就叫「實作」），
+ * 窄欄分行時不能被拆成「實／作」。小字只有這一句，直接給固定的斷點，比到處判斷中文詞界簡單
+ */
+const DEAD_END_UNITS: readonly string[] = ['沒有', '實作', '使用']
 
 /**
  * 節點的角色：
@@ -168,20 +173,31 @@ export function instanceLayoutInput(shape: BehaviorShape): ShapeLayoutInput {
 
 // 斷行單位（只在放不下時才斷）：
 // - 英文單字不拆。駝峰式名稱的每個大寫開頭的字算一段（LearningLibrary → Learning｜Library），
-//   連續大寫（API、CSS）算一段
+//   連續大寫（API、CSS）算一段；大小寫用 Unicode 的 Lu／Ll，帶重音的字母（Élan、ÜberTool）也算進單字
 // - 連字號跟著前一段，後面可以斷（spa-github-pages → spa-｜github-｜pages）；後面的空白也跟著走
 // - 其他（中文、標點）一個字一個單位
-const TOKEN = /[A-Z]+(?![a-z])[0-9.]*-*\s*|[A-Z]?[a-z0-9.]+-*\s*|-+\s*|./gsu
+const TOKEN = /\p{Lu}+(?!\p{Ll})[0-9.]*-*\s*|\p{Lu}?[\p{Ll}0-9.]+-*\s*|-+\s*|./gsu
 // 這些標點不放在行首，跟前一個字留在同一行
 const NO_LINE_START = /^[：、，。）〉」]/u
 
 /** 依最大寬度斷行（中文可在任一字間斷；英文單字不拆，連字號後面、駝峰式的大寫字母前面可斷） */
-export function wrapLabel(text: string, maxWidth: number, measure: MeasureText): string[] {
-  const tokens = text.match(TOKEN) ?? []
+export function wrapLabel(text: string, maxWidth: number, measure: MeasureText, weight: 400 | 600 = 400): string[] {
+  return wrapTokens(tokensOf(text), maxWidth, measure, weight)
+}
+
+/** 切成斷行單位 */
+const tokensOf = (text: string): string[] => text.match(TOKEN) ?? []
+
+/**
+ * wrapLabel 的本體：單位由呼叫端切好（名稱用 TOKEN，「沒有實作使用」用固定的詞）。weight 是量寬度用的字重，
+ * 要跟後面截斷判斷用的字重一樣（粗體名稱用 600 量，不然 400 量放得下的行在 600 變寬後被截掉）。
+ * 標點不放行首：黏在前一行，那一行可能比 maxWidth 多出標點那一個字寬，這是故意的，不截斷（見 layoutShape 的 clipLong）
+ */
+function wrapTokens(tokens: readonly string[], maxWidth: number, measure: MeasureText, weight: 400 | 600 = 400): string[] {
   const lines: string[] = []
   let cur = ''
   for (const t of tokens) {
-    if (cur && measure(cur + t, 400) > maxWidth && !NO_LINE_START.test(t)) {
+    if (cur && measure(cur + t, weight) > maxWidth && !NO_LINE_START.test(t)) {
       lines.push(cur.trimEnd())
       cur = t.trimStart()
     } else cur += t
@@ -249,17 +265,24 @@ export function layoutShape(input: ShapeLayoutInput, width: number, measure: Mea
   // 左右兩欄名稱的寬度上限；欄距不夠讓中間欄名稱有 MIDDLE_LABEL_MIN_PX 時往下縮
   const sideCap = new Map<number, number>()
 
-  const wrapTo = (text: string, maxW: number, weight: 400 | 600) =>
-    wrapLabel(text, maxW, measure).map((t) =>
-      measure(t, weight) > maxW + 1 ? clipLabel(t, maxW, weight, measure) : t,
+  // 只有「一個拆不開的單位」（長英文單字）放不下時才截斷加「…」；行尾因為「標點不放行首」多出來的標點不算，
+  // 不然截斷會連前面的字一起吃掉（320 寬時「版：」「級、」不見）
+  const trailingPunct = /[：、，。）〉」]+$/u
+  const clipLong = (lines: string[], maxW: number, weight: 400 | 600) =>
+    lines.map((t) =>
+      measure(t.replace(trailingPunct, ''), weight) > maxW + 1 ? clipLabel(t, maxW, weight, measure) : t,
     )
+  const wrapTo = (text: string, maxW: number, weight: 400 | 600) =>
+    clipLong(wrapLabel(text, maxW, measure, weight), maxW, weight)
   const subWidth = (t: string) => (measure(t, 400) * SHAPE_SUB_PX) / SHAPE_LABEL_PX
   const balancedWrap = (text: string, maxW: number) => {
-    const lines = wrapTo(text, maxW, 400)
+    // 「沒有實作使用」只能斷在詞之間；其他小字（「文件：文章」）照名稱的斷法
+    const tokens = text === DEAD_END_TEXT ? DEAD_END_UNITS : tokensOf(text)
+    const lines = clipLong(wrapTokens(tokens, maxW, measure), maxW, 400)
     if (lines.length < 2) return lines
     // 從平均寬度往上找，找到行數不變、又不用截斷的最窄寬度
     for (let w = measure(text, 400) / lines.length; w < maxW; w += 2) {
-      const tryLines = wrapLabel(text, w, measure)
+      const tryLines = wrapTokens(tokens, w, measure)
       if (tryLines.length === lines.length && tryLines.every((t) => measure(t, 400) <= maxW)) return tryLines
     }
     return lines
