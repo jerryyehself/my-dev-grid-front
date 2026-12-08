@@ -2,7 +2,7 @@
 
 > 部署在2026-09-25完成，自訂網域在2026-09-30綁定；Cloudflare官方文件的引述於2026-11-12重新核對。主控台的選單名稱是操作當時的版本，之後可能改名。
 
-## 前提
+## 前提 {#s1}
 
 | 項目 | 內容 |
 |---|---|
@@ -13,7 +13,7 @@
 
 建立後，部署紀錄裡的路徑是`workers/scripts/...`、`workers/services/...`，PR上的檢查名稱是`Workers Builds`，所以這個專案是一個帶靜態資源（static assets）的Worker[^1]。Pages教學裡常見的設定寫法，在這裡不一定適用。
 
-## wrangler.jsonc
+## wrangler.jsonc {#s2}
 
 最後部署成功的設定檔：
 
@@ -39,7 +39,7 @@
 
 `createWebHistory`產生的網址（例如`/articles/5`）在伺服器上沒有對應的檔案。直接輸入網址或重新整理時，靠`not_found_handling`回傳`index.html`，再由Vue Router依網址顯示頁面；沒設的話會回404。官方的SPA設定範例沒有`main`，只放靜態檔案的專案不需要寫Worker程式。
 
-## 錯誤：`_redirects`無限迴圈
+## 錯誤：`_redirects`無限迴圈 {#s3}
 
 症狀：第一版用Netlify與Pages常見的SPA寫法，在`public/_redirects`放一行：
 
@@ -59,7 +59,7 @@ strip `.html` or `/index` and end up triggering this rule again. [code: 100324]
 
 修法：刪掉`public/_redirects`，改用`wrangler.jsonc`的`assets.not_found_handling: "single-page-application"`，也就是上一節的設定。
 
-## 錯誤：缺少`previews`區塊
+## 錯誤：缺少`previews`區塊 {#s4}
 
 症狀：拿掉`_redirects`之後，Vite建置成功，部署步驟失敗：
 
@@ -73,7 +73,7 @@ strip `.html` or `/index` and end up triggering this rule again. [code: 100324]
 
 修法：在設定檔最外層加上`"previews": {}`，其他不動。補上之後部署成功。
 
-## 分支與部署
+## 分支與部署 {#s5}
 
 | push到 | Workers Builds做的事 | 網址 |
 |---|---|---|
@@ -84,7 +84,7 @@ strip `.html` or `/index` and end up triggering this rule again. [code: 100324]
 - `<子網域>`是Cloudflare帳號的workers.dev子網域，同一個帳號的Worker共用，跟專案名稱無關。
 - 免費方案的Workers Builds限制是每月3,000建置分鐘、同時1個建置、單次最長20分鐘，沒有建置次數的上限。預覽和正式部署都會用到建置分鐘。
 
-## 合併前的兩組檢查
+## 合併前的兩組檢查 {#s6}
 
 PR上同時有兩組檢查：
 
@@ -95,7 +95,7 @@ PR上同時有兩組檢查：
 
 上面兩個錯誤發生時，`ci.yml`的建置都通過，只有Workers Builds失敗。Workers Builds沒有設成必要檢查時，它失敗的PR在GitHub API裡的`mergeable_state`是`unstable`，不是`clean`[^4]。
 
-## 回應標頭（_headers）
+## 回應標頭（_headers） {#s7}
 
 安全相關的回應標頭放在`public/_headers`。Vite建置時把`public/`原樣複製到`dist/`，Workers static assets再依這個檔案加上標頭：
 
@@ -112,7 +112,7 @@ PR上同時有兩組檢查：
 - `connect-src`的API網址要跟建置時設定的API網址一致。
 - `_headers`最多100條規則，每行最多2,000個字元；只套用在靜態資源的回應，Worker程式產生的回應不適用。
 
-## Cloudflare Access限制存取
+## Cloudflare Access限制存取 {#s8}
 
 網站部署後就有公開網址。正式公開之前，用Cloudflare Access要求訪客先登入，步驟（2026-09操作時）：
 
@@ -123,7 +123,7 @@ PR上同時有兩組檢查：
 
 設好之後，打開網址會先出現輸入email的頁面。Cloudflare寄一組一次性驗證碼到該信箱，把驗證碼填回網頁才進得去，所以要收得到那個信箱的信才能看。關掉Access就恢復公開，不影響部署本身。
 
-## 自訂網域
+## 自訂網域 {#s9}
 
 網域在Cloudflare Registrar註冊，名稱伺服器預設就是Cloudflare的。
 
@@ -148,7 +148,7 @@ curl -s https://rdap.cloudflare.com/rdap/v1/domain/jerrylib.com
 
 正式公開時，刪掉「上線前」這個Access應用程式，並關掉Worker的Access。`workers.dev`網址可以在Settings → Domains & Routes按Disable停用，或在設定檔加上`"workers_dev": false`後重新部署。
 
-## 驗證
+## 驗證 {#s10}
 
 在沒有登入Cloudflare Access的環境執行：
 
@@ -159,7 +159,7 @@ curl -s https://rdap.cloudflare.com/rdap/v1/domain/jerrylib.com
 | 回應標頭 | `curl -sI https://jerrylib.com/` | 有`content-security-policy`、`x-content-type-options`等`_headers`裡設定的標頭 |
 | DNSSEC | 上一節的RDAP指令 | `"delegationSigned": true` |
 
-## 結論
+## 結論 {#s11}
 
 - 在Workers static assets上跑Vue Router的history模式，SPA fallback用`assets.not_found_handling: "single-page-application"`。`_redirects`的`/* /index.html 200`會跟預設的HTML轉址互相觸發，被判定成無限迴圈。
 - Workers Builds的預覽指令預設是`npx wrangler preview`，設定檔裡要有`previews`區塊，空的也可以。

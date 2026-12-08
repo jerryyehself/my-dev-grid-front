@@ -173,7 +173,7 @@ export async function fetchArticleOrDemo(id: number): Promise<{ article: Article
     // id），丟回去讓頁面顯示一般的找不到狀態。
     if (e instanceof ApiHttpError && e.status === 404) throw e
     const demo = (articlesDemoFixture as RawArticleDto[]).find((a) => a.id === id)
-    if (!demo) throw e // demo 清單裡也沒有這個 id，誠實回報「找不到」，不要生一篇假的出來
+    if (!demo) throw e // demo 清單裡也沒有這個 id：不要生一篇假的，原本的錯誤丟回去，頁面依狀態碼分「找不到」（404）跟「載入失敗」（其他）
     console.warn('[articles] 載入失敗，改用填充內容', e)
     return { article: withTechniqueLabels(demo), loadError: describeLoadError(e) }
   }

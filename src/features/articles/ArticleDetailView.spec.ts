@@ -234,6 +234,76 @@ describe('ArticleDetailView', () => {
     expect(wrapper.find('a[href="/articles"]').exists()).toBe(true)
   })
 
+  // 404（文章真的不存在）跟 5xx／斷線（伺服器出問題）是兩回事：以前全顯示「找不到這篇文章」，
+  // 把「系統壞了」說成「文章不存在」
+  describe('找不到 vs 載入失敗', () => {
+    it('它應該在 404 時說找不到，不出現載入失敗與重新載入', async () => {
+      fetchArticleOrDemo.mockRejectedValue(new ApiHttpError(404, '/documentations/999'))
+      const wrapper = await mountAt(999)
+
+      expect(wrapper.text()).toContain('找不到這篇文章')
+      expect(wrapper.text()).not.toContain('暫時載不到')
+      expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+    })
+
+    it.each([
+      { label: '500', error: new ApiHttpError(500, '/documentations/999'), detail: '伺服器錯誤（500）' },
+      { label: '503', error: new ApiHttpError(503, '/documentations/999'), detail: '伺服器錯誤（503）' },
+      { label: '斷線', error: new TypeError('Failed to fetch'), detail: '連不上網路' },
+      { label: '非 404 的 4xx（例如 403）', error: new ApiHttpError(403, '/documentations/999'), detail: '請求失敗（403）' },
+    ])('它應該在 $label 時顯示載入失敗與重新載入，不說找不到', async ({ error, detail }) => {
+      fetchArticleOrDemo.mockRejectedValue(error)
+      const wrapper = await mountAt(999)
+
+      expect(wrapper.text()).not.toContain('找不到這篇文章')
+      expect(wrapper.get('[role="alert"]').text()).toContain('這篇文章暫時載不到')
+      expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe(detail)
+      expect(wrapper.find('a[href="/articles"]').exists()).toBe(true)
+    })
+
+    it('它應該在內部 Error 時照樣顯示載入失敗面板（不是空白頁），沒有細節小字、不露原始訊息', async () => {
+      fetchArticleOrDemo.mockRejectedValue(new Error('找不到 post（0030）分類，文章沒有地方掛'))
+      const wrapper = await mountAt(999)
+
+      expect(wrapper.get('[role="alert"]').text()).toContain('這篇文章暫時載不到')
+      expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('post（0030）')
+      expect(wrapper.text()).not.toContain('找不到這篇文章')
+      expect(wrapper.findAll('button').some((b) => b.text() === '重新載入')).toBe(true)
+    })
+
+    it('它應該在示範文章頂替、失敗原因是空字串時仍顯示文章與提示框（空字串不等於沒有失敗）', async () => {
+      fetchArticleOrDemo.mockResolvedValue({ article: LIST[2], loadError: '' })
+      const wrapper = await mountAt(3)
+
+      expect(wrapper.find('h1').text()).toBe('C 中間')
+      expect(wrapper.get('[role="alert"]').text()).toContain('以下是示範資料，不是最新內容。')
+      expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+    })
+
+    it('它應該在按重新載入時重打一次，成功就顯示文章', async () => {
+      fetchArticleOrDemo.mockRejectedValueOnce(new ApiHttpError(500, '/documentations/3'))
+      fetchArticleOrDemo.mockResolvedValue({ article: LIST[2], loadError: null })
+      const wrapper = await mountAt(3)
+      expect(wrapper.text()).toContain('這篇文章暫時載不到')
+
+      await wrapper.findAll('button').find((b) => b.text() === '重新載入')!.trigger('click')
+      await flushPromises()
+
+      expect(fetchArticleOrDemo).toHaveBeenCalledTimes(2)
+      expect(wrapper.find('h1').text()).toBe('C 中間')
+      expect(wrapper.text()).not.toContain('暫時載不到')
+    })
+
+    it('它應該在有示範文章頂替時照舊顯示文章，上方加提示框', async () => {
+      fetchArticleOrDemo.mockResolvedValue({ article: LIST[2], loadError: '伺服器錯誤（500）' })
+      const wrapper = await mountAt(3)
+
+      expect(wrapper.find('h1').text()).toBe('C 中間')
+      expect(wrapper.get('[role="alert"]').text()).toContain('以下是示範資料，不是最新內容。')
+    })
+  })
+
   it('它應該只在內文顯示第一段一次，標題下面不再重複', async () => {
     const body = '這是第一段摘要。\n\n## 小節\n\n後面的內容'
     fetchArticleOrDemo.mockResolvedValue({ article: { ...LIST[2], body }, loadError: null })
@@ -282,7 +352,7 @@ describe('ArticleDetailView', () => {
 
 describe('ArticleDetailView 的文章心智圖', () => {
   const MINDMAP_ID = mindmapFixture.article_id
-  const BODY = '導言第一段。\n\n## 資料條件\n\n內文。\n\n## 採用的設計\n\n內文。'
+  const BODY = '導言第一段。\n\n## 資料條件 {#s1}\n\n內文。\n\n## 採用的設計 {#s2}\n\n內文。'
 
   beforeEach(async () => {
     setActivePinia(createPinia())
@@ -307,7 +377,7 @@ describe('ArticleDetailView 的文章心智圖', () => {
     const html = wrapper.html()
     const lead = html.indexOf('導言第一段')
     const map = html.indexOf('id="article-mindmap-heading"')
-    const firstH2 = html.indexOf('id="資料條件"')
+    const firstH2 = html.indexOf('id="s1"')
     expect(lead).toBeGreaterThan(-1)
     expect(map).toBeGreaterThan(lead)
     expect(firstH2).toBeGreaterThan(map)
@@ -316,8 +386,8 @@ describe('ArticleDetailView 的文章心智圖', () => {
   it('它應該讓心智圖的出處連到內文標題的錨點', async () => {
     const wrapper = await mountWith(MINDMAP_ID)
     await wrapper.get('[data-node-id="n1"][role="button"]').trigger('click')
-    expect(wrapper.get('[role="dialog"] a[href^="#"]').attributes('href')).toBe('#資料條件')
-    expect(wrapper.find('[id="資料條件"]').exists()).toBe(true)
+    expect(wrapper.get('[role="dialog"] a[href^="#"]').attributes('href')).toBe('#s1')
+    expect(wrapper.find('[id="s1"]').exists()).toBe(true)
   })
 
   it('它應該在沒有心智圖的文章完全不畫', async () => {

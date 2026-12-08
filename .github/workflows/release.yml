@@ -30,6 +30,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          # 建 tag／Release 走 gh（GH_TOKEN）呼叫 API，不用 push，不需要留存 checkout 的憑證
+          persist-credentials: false
       - run: bash .github/scripts/release-from-changelog.sh
         env:
           GH_TOKEN: ${{ github.token }}

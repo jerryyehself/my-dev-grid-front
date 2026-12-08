@@ -66,7 +66,7 @@ describe('展示字（main.css）', () => {
     const dir = `${process.cwd()}/src/assets/fonts`
     expect(existsSync(`${dir}/CactusClassicalSerif-display.woff2`)).toBe(true)
     expect(existsSync(`${dir}/CactusClassicalSerif-OFL.txt`)).toBe(true)
-    // 子集只有三處用到的字；超過 20 KB 代表被換成完整字型了
+    // 子集只有展示字用到的那幾個字；超過 20 KB 代表被換成完整字型了
     const size = statSync(`${dir}/CactusClassicalSerif-display.woff2`).size
     expect(size).toBeLessThan(20 * 1024)
     // 下限：Vite 預設把小於 4096 bytes 的資源內嵌成 data: URI，而 CSP 的 font-src 不含 data:，
@@ -74,12 +74,12 @@ describe('展示字（main.css）', () => {
     expect(size).toBeGreaterThan(4 * 1024)
   })
 
-  it('它應該讓子集腳本的 TEXTS 應該跟三處原始字串一致', () => {
+  it('它應該讓子集腳本的 TEXTS 跟用到展示字的原始字串一致', () => {
     const root = process.cwd()
     const py = readFileSync(`${root}/design/fonts/subset-display.py`, 'utf-8')
     const block = py.match(/TEXTS = \[([\s\S]*?)\n\]/)![1]!
     const texts = [...block.matchAll(/^\s*"([^"]+)",/gm)].map((m) => m[1]!)
-    expect(texts).toHaveLength(3)
+    expect(texts).toHaveLength(5)
 
     const home = readFileSync(`${root}/src/features/home/HomeView.vue`, 'utf-8')
     const h1 = home.match(/<h1[\s\S]*?<\/h1>/)![0]!.replace(/<[^>]+>/g, '').replace(/\s+/g, '')
@@ -93,6 +93,11 @@ describe('展示字（main.css）', () => {
     const phrases = about.match(/const CAREER_PHRASES = \[([\s\S]*?)\n\]/)![1]!
     const career = [...phrases.matchAll(/'([^']+)'/g)].map((m) => m[1]!).join('')
     expect(texts[2]).toBe(career)
+
+    // 首頁兩個區塊的 H2（SECTION_TITLE 的 class 在 HomeView 裡共用）：標題字串要在子集裡，不然會退到後備字
+    const h2s = [...home.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]!.trim())
+    expect(h2s).toEqual(['知識網路', '行為模式'])
+    expect([texts[3], texts[4]]).toEqual(h2s)
   })
 
   it('它應該後備到 Noto Serif TC', () => {

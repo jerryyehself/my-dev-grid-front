@@ -20,11 +20,11 @@
       "weight": 0.9,
       "units": [
         {
-          "unit_id": "ellis模型的行為定義",
+          "unit_id": "s2",
           "count": 1
         },
         {
-          "unit_id": "列表上的線索information-scent",
+          "unit_id": "s3",
           "count": 1
         }
       ]
@@ -38,11 +38,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "ellis模型的行為定義",
+          "unit_id": "s2",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -59,11 +59,11 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "ellis模型的行為定義",
+          "unit_id": "s2",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -80,11 +80,11 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "ellis模型的行為定義",
+          "unit_id": "s2",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -101,11 +101,11 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "ellis模型的行為定義",
+          "unit_id": "s2",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -122,11 +122,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "列表上的線索information-scent",
+          "unit_id": "s3",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ]
@@ -140,11 +140,11 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "列表上的線索information-scent",
+          "unit_id": "s3",
           "count": 1
         },
         {
-          "unit_id": "速查表",
+          "unit_id": "s1",
           "count": 1
         }
       ],
@@ -162,11 +162,11 @@
       "weight": 0.9,
       "units": [
         {
-          "unit_id": "速查表",
+          "unit_id": "s1",
           "count": 1
         },
         {
-          "unit_id": "從摘要判斷相關性的研究",
+          "unit_id": "s4",
           "count": 1
         }
       ]
@@ -180,15 +180,15 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "速查表",
+          "unit_id": "s1",
           "count": 1
         },
         {
-          "unit_id": "從摘要判斷相關性的研究",
+          "unit_id": "s4",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -206,11 +206,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "從摘要判斷相關性的研究",
+          "unit_id": "s4",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -227,11 +227,11 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "從摘要判斷相關性的研究",
+          "unit_id": "s4",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -248,11 +248,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "作者署名與可信度",
+          "unit_id": "s6",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -270,15 +270,15 @@
       "weight": 0.9,
       "units": [
         {
-          "unit_id": "日期與更新標示",
+          "unit_id": "s5",
           "count": 1
         },
         {
-          "unit_id": "作者署名與可信度",
+          "unit_id": "s6",
           "count": 1
         },
         {
-          "unit_id": "圖示與文字標籤",
+          "unit_id": "s7",
           "count": 1
         }
       ]
@@ -292,7 +292,7 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "日期與更新標示",
+          "unit_id": "s5",
           "count": 1
         }
       ],
@@ -309,11 +309,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "日期與更新標示",
+          "unit_id": "s5",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -331,7 +331,7 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "作者署名與可信度",
+          "unit_id": "s6",
           "count": 1
         }
       ],
@@ -348,7 +348,7 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -365,11 +365,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "圖示與文字標籤",
+          "unit_id": "s7",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -386,7 +386,7 @@
       "weight": 0.9,
       "units": [
         {
-          "unit_id": "dublin-core元素的定義",
+          "unit_id": "s8",
           "count": 1
         }
       ]
@@ -400,11 +400,11 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "dublin-core元素的定義",
+          "unit_id": "s8",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -421,7 +421,7 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "dublin-core元素的定義",
+          "unit_id": "s8",
           "count": 1
         }
       ],
@@ -438,7 +438,7 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "dublin-core元素的定義",
+          "unit_id": "s8",
           "count": 1
         }
       ],
@@ -455,7 +455,7 @@
       "weight": 0.9,
       "units": [
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ]
@@ -469,7 +469,7 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -486,11 +486,11 @@
       "weight": 0.7,
       "units": [
         {
-          "unit_id": "速查表",
+          "unit_id": "s1",
           "count": 1
         },
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],
@@ -507,7 +507,7 @@
       "weight": 0.5,
       "units": [
         {
-          "unit_id": "結論",
+          "unit_id": "s9",
           "count": 1
         }
       ],

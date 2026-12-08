@@ -9,7 +9,7 @@ import { extractHeadings } from '@/components/markdown/headings'
 import productionBody from './data/articleMindmap14Body.md?raw'
 import { FINE_POINTER_QUERY } from './useFinePointer'
 
-// 內文標題：正式環境那篇的快照，slug 跟文章頁算出來的一樣
+// 內文標題：那篇的快照，id（段落 ID）跟文章頁算出來的一樣
 const headings = extractHeadings(productionBody)
 
 function makeRouter() {
@@ -137,7 +137,7 @@ describe('ArticleMindmapPanel', () => {
     const dialog = wrapper.get('[role="dialog"]')
     expect(dialog.attributes('aria-label')).toBe('force-graph')
     const hrefs = dialog.findAll('a[href^="#"]').map((a) => a.attributes('href'))
-    expect(hrefs).toEqual(['#採用的設計', '#繪製方式', '#結論', '#參考文獻'])
+    expect(hrefs).toEqual(['#s2', '#s11', '#s13', '#s14'])
     // 不另外寫「點一下跳過去」
     expect(dialog.text()).not.toContain('跳過去')
     expect(document.activeElement).toBe(dialog.element)

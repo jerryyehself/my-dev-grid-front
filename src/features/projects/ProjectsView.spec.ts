@@ -129,15 +129,29 @@ describe('ProjectsView 選取與深層連結', () => {
     expect(detailTitle(wrapper)).toBe('beta')
   })
 
-  it('它應該在載入失敗時顯示錯誤與重試鈕，重試成功後顯示專案', async () => {
-    fetchProjects.mockRejectedValueOnce(new Error('連不上'))
+  it('它應該在載入失敗時用全站共用的載入失敗面板，並給重新載入，重新載入成功後顯示專案', async () => {
+    fetchProjects.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const wrapper = await mountAt('/projects')
-    expect(wrapper.text()).toContain('連不上')
+    expect(wrapper.get('[role="alert"]').text()).toContain('實作清單暫時載不到')
+    expect(wrapper.get('[data-test="load-failed-detail"]').text()).toBe('連不上網路')
+    // 不再把後端的原始錯誤句直接給訪客看，也不再有「重試」那顆舊的膠囊鈕
+    expect(wrapper.text()).not.toContain('重試')
 
-    await wrapper.findAll('button').find((b) => b.text() === '重試')!.trigger('click')
+    await wrapper.findAll('button').find((b) => b.text() === '重新載入')!.trigger('click')
     await flushPromises()
 
     expect(detailTitle(wrapper)).toBe('alpha')
+  })
+
+  it('它應該在內部 Error（不是 HTTP 狀態也不是斷線）時照樣顯示載入失敗面板，只是沒有細節小字、不露原始訊息', async () => {
+    fetchProjects.mockRejectedValueOnce(new Error("Scope 'project' 不存在，無法過濾 Implementation"))
+    const wrapper = await mountAt('/projects')
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('實作清單暫時載不到')
+    expect(wrapper.find('[data-test="load-failed-detail"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Scope')
+    expect(wrapper.text()).not.toContain('Implementation')
+    expect(wrapper.findAll('button').some((b) => b.text() === '重新載入')).toBe(true)
   })
 })
 
@@ -151,13 +165,13 @@ describe('ProjectsView 桌機版', () => {
     expect(wrapper.text()).toContain('3 筆｜依開始日期')
   })
 
-  it('它應該在後端沒有任何專案時顯示「目前沒有可顯示的專案」', async () => {
+  it('它應該在後端沒有任何實作時用面板明寫 0', async () => {
     stubMedia(true)
     fetchProjects.mockResolvedValue([])
     const wrapper = await mountAt('/projects')
 
-    expect(wrapper.text()).toContain('目前沒有可顯示的專案。')
-    expect(wrapper.text()).not.toContain('沒有符合篩選條件')
+    expect(wrapper.get('[data-test="empty-count"]').text()).toBe('0')
+    expect(wrapper.text()).toContain('目前沒有可顯示的實作。')
   })
 
   it('它應該不顯示手機版的篩選鈕', async () => {
@@ -227,7 +241,7 @@ describe('ProjectsView 手機版', () => {
 
     expect(wrapper.find('#project-filter-panel').exists()).toBe(true)
     expect(wrapper.findAll('h3')).toHaveLength(0)
-    expect(wrapper.text()).toContain('3 個專案，由新到舊排列')
+    expect(wrapper.text()).toContain('3 個實作，由新到舊排列')
     expect(wrapper.text()).not.toContain('PROJ-')
   })
 

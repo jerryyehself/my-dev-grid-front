@@ -10,7 +10,7 @@ name: Codex 範圍檢查
 # 任何程式碼，只透過 API 讀「改了哪些檔案」的清單；token 也只給唯讀權限。
 
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] 刻意使用（理由見上方說明）：不 checkout、權限唯讀、不執行 PR 程式碼
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [develop, main]
 
@@ -37,10 +37,10 @@ jobs:
           deps="$(printf '%s\n' "$files" | grep -E '^package(-lock)?\.json$' || true)"
 
           if [ -n "$deps" ]; then
-            echo "::warning::這個 PR 改了依賴：$(echo $deps)。審查時確認 issue 有要求，並看 package.json 的差異"
+            echo "::warning::這個 PR 改了依賴：${deps//$'\n'/ }。審查時確認 issue 有要求，並看 package.json 的差異"
           fi
           if [ -n "$blocked" ]; then
-            echo "::error::codex/ 分支不能改這些檔案（見 AGENTS.md）：$(echo $blocked)"
+            echo "::error::codex/ 分支不能改這些檔案（見 AGENTS.md）：${blocked//$'\n'/ }"
             exit 1
           fi
           echo "範圍檢查通過"

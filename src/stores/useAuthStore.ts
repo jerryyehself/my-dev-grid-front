@@ -11,6 +11,10 @@ interface AuthUser {
 export interface AuthNotice {
   tone: 'success' | 'error'
   text: string
+  /** 粗體標題，放在 text 上面（2026-12-02 起登出失敗用） */
+  title?: string
+  /** 卡片上多一顆補救動作：logout＝「再按一次登出」 */
+  action?: 'logout'
 }
 
 /** 後端登入／換發端點共用的回應形狀（`expires_in` 是 access token 還剩幾秒） */
@@ -399,7 +403,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     if (!ok) {
-      notice.value = { tone: 'error', text: '登出失敗，目前仍是登入狀態，請再按一次登出' }
+      notice.value = { tone: 'error', title: '登出沒有完成', text: '目前仍是登入狀態。', action: 'logout' }
       return false
     }
 

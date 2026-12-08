@@ -3,11 +3,13 @@ import { createPinia, setActivePinia } from 'pinia'
 import {
   ApiHttpError,
   ApiRequestError,
+  ApiValidationError,
   AuthRefreshUnavailableError,
   AuthSessionChangedError,
   apiDelete,
   apiGet,
   apiPost,
+  describeLoadError,
 } from './client'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -537,6 +539,16 @@ describe('錯誤回應的 console.error', () => {
     expect(line).toContain('request id: req-abc-123')
   })
 
+  it('它應該在 DELETE 失敗時丟帶狀態碼的 ApiRequestError，訊息格式不變', async () => {
+    mockFetch.mockResolvedValue(errorResponse(403))
+
+    const error = await apiDelete('/scopes/1').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(ApiRequestError)
+    expect((error as ApiRequestError).status).toBe(403)
+    expect((error as ApiRequestError).message).toBe('API 請求失敗（403）：DELETE /scopes/1')
+  })
+
   it('它應該在 4xx 沒有 X-Request-Id 時印出 (none)', async () => {
     mockFetch.mockResolvedValue(errorResponse(403))
 
@@ -621,5 +633,51 @@ describe('錯誤回應的 reason', () => {
     expect(error).toBeInstanceOf(ApiHttpError)
     expect((error as ApiHttpError).status).toBe(500)
     expect((error as ApiHttpError).reason).toBeNull()
+  })
+})
+
+describe('describeLoadError（載入失敗提示框的細節小字）', () => {
+  it.each([
+    { status: 500, text: '伺服器錯誤（500）' },
+    { status: 503, text: '伺服器錯誤（503）' },
+    { status: 404, text: '找不到資料（404）' },
+    { status: 408, text: '回應逾時（408）' },
+    { status: 504, text: '回應逾時（504）' },
+    { status: 403, text: '請求失敗（403）' },
+  ])('它應該對 HTTP $status 用白話寫並保留狀態碼，不帶路徑與方法', ({ status, text }) => {
+    expect(describeLoadError(new ApiHttpError(status, '/documentations/9', 'GET'))).toBe(text)
+  })
+
+  it('它應該不論請求路徑是什麼，都不把 API 路徑或請求方法寫進去', () => {
+    const text = describeLoadError(new ApiHttpError(500, '/implementations?type=12', 'PUT'))
+    expect(text).not.toMatch(/\/|GET|PUT|HTTP|implementations/)
+  })
+
+  it('它應該對網路層失敗（TypeError）說連不上網路，不帶原始英文訊息', () => {
+    expect(describeLoadError(new TypeError('Failed to fetch'))).toBe('連不上網路')
+  })
+
+  it('它應該對非 GET 請求的 ApiRequestError 也依狀態碼寫白話（含 DELETE）', () => {
+    expect(describeLoadError(new ApiRequestError(502, '/x', 'DELETE'))).toBe('伺服器錯誤（502）')
+    expect(describeLoadError(new ApiRequestError(404, '/x', 'PUT'))).toBe('找不到資料（404）')
+  })
+
+  it.each([
+    { label: 'Scope 不存在', e: new Error("Scope 'project' 不存在，無法過濾 Implementation") },
+    { label: '找不到 post 分類', e: new Error('找不到 post（0030）分類，文章沒有地方掛') },
+    { label: '登入失效', e: new Error('Unauthorized') },
+    { label: '換發失敗', e: new AuthRefreshUnavailableError() },
+    { label: '登入狀態改變', e: new AuthSessionChangedError() },
+    { label: '驗證錯誤', e: new ApiValidationError({ title: '必填' }) },
+    { label: '字串', e: 'boom' },
+    { label: 'null', e: null },
+    { label: '物件', e: { message: 'secret detail' } },
+  ])('它應該對其他錯誤（$label）回空字串（沒有細節可講），不顯示原始 message', ({ e }) => {
+    expect(describeLoadError(e)).toBe('')
+  })
+
+  it('它應該不帶「示範資料」「下面先放」這類句子（那是元件的白話說明，不是技術細節）', () => {
+    expect(describeLoadError(new ApiHttpError(503, '/graph'))).not.toMatch(/示範|下面/)
+    expect(describeLoadError(new TypeError('x'))).not.toMatch(/示範|下面/)
   })
 })
