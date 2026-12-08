@@ -220,6 +220,53 @@ describe('名稱斷行與截斷', () => {
       }
     }
   })
+
+  // 窄手機（viewport 390／375／360／320 → 容器 358／343／328／288）：中間欄名稱置中在圖示下方，
+  // 太寬會伸進右欄、蓋到右欄的圓（點右欄的圓會點到中間欄的名稱）。名稱框照點擊範圍算（左右多 3、上下多 1）
+  it.each([DESKTOP, PHONE, 343, 328, 288])(
+    '它應該在容器 %ipx 時讓每個名稱的點擊範圍都碰不到別的條目的圓，也不超出容器',
+    (w) => {
+      for (const s of shapes()) {
+        for (const input of [abstractLayoutInput(s), instanceLayoutInput(s)]) {
+          const l = lay(input, w)
+          const bad: string[] = []
+          for (const a of l.nodes) {
+            if (a.role === 'ellipsis') continue
+            const [x0, y0, x1, y1] = [a.box[0] - 3, a.box[1] - 1, a.box[2] + 3, a.box[3] + 1]
+            if (x0 < -0.5 || x1 > w + 0.5) bad.push(`${a.label} 超出容器`)
+            for (const b of l.nodes) {
+              if (b.id === a.id || b.role === 'ellipsis') continue
+              // 圓心到名稱框的最近距離小於半徑＝相交
+              const dx = Math.max(x0 - b.x, 0, b.x - x1)
+              const dy = Math.max(y0 - b.y, 0, b.y - y1)
+              if (Math.hypot(dx, dy) < b.r) bad.push(`${a.label} × ${b.label}`)
+            }
+          }
+          expect(bad, `${s.key} ${input.interactive ? '實例' : '抽象'} ${w}`).toEqual([])
+        }
+      }
+    },
+  )
+
+  it('它應該在窄手機把中間欄的名稱與小字收窄換行，左右兩欄讓出欄距', () => {
+    const l = lay(instanceLayoutInput(shapeOf('diverge')), 288)
+    const mid = l.nodes.filter((n) => n.column === 1)
+    const right = l.nodes.find((n) => n.column === 2)!
+    const gap = right.x - mid[0]!.x
+    for (const n of mid) expect(n.box[2] - n.box[0]).toBeLessThanOrEqual(2 * (gap - 12 - 6) + 0.01)
+    // 欄距夠讓中間欄名稱至少 64px
+    expect(gap).toBeGreaterThanOrEqual(12 + 6 + 32 - 0.01)
+    // 「沒有實作使用」在窄欄分兩行，全文照舊
+    const dead = l.nodes.find((n) => n.deadEnd)!
+    expect(dead.subLines.join('')).toBe(DEAD_END_TEXT)
+    // 分行時各行一樣長，不留一個字自己一行
+    expect(dead.subLines.length).toBeGreaterThan(1)
+    expect(Math.min(...dead.subLines.map((t) => t.length))).toBeGreaterThan(1)
+    // 寬的時候不動：桌機的中間欄名稱一行、小字一行
+    const wide = lay(instanceLayoutInput(shapeOf('diverge')), DESKTOP)
+    expect(wide.nodes.find((n) => n.deadEnd)!.subLines).toEqual([DEAD_END_TEXT])
+    expect(wide.nodes.find((n) => n.label === 'github-pages')!.lines).toEqual(['github-pages'])
+  })
 })
 
 describe('pathThrough：點了一個條目要標出的路', () => {

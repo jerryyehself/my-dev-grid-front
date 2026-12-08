@@ -26,6 +26,10 @@ const PHONE_BELOW_PX = 640
 const HANDLE_RATIO = 0.65
 /** 實例圖的線粗（px）；抽象圖依 strokeWeight 算 */
 const INSTANCE_STROKE_PX = 1.4
+/** 名稱與相鄰欄圖示之間至少留這麼多（px） */
+const LABEL_CLEAR_PX = 6
+/** 中間欄名稱至少要有這麼寬（px）；欄距不夠時先把左右兩欄的名稱縮窄 */
+const MIDDLE_LABEL_MIN_PX = 64
 /** 停住的路：名稱底下的小字 */
 export const DEAD_END_TEXT = '沒有實作使用'
 
@@ -78,6 +82,8 @@ export interface PlacedShapeNode extends ShapeLayoutNodeInput {
   /** 名稱字重：member 400，其他 600 */
   weight: 400 | 600
   lines: string[]
+  /** 名稱底下的小字斷好的行（沒有小字是空陣列） */
+  subLines: string[]
   /** 名稱（含小字）的外框 [左, 上, 右, 下] */
   box: [number, number, number, number]
   /** 名稱文字的 x 與對齊方式 */
@@ -206,6 +212,7 @@ interface Working extends ShapeLayoutNodeInput {
   side: ShapeLabelSide
   weight: 400 | 600
   lines: string[]
+  subLines: string[]
   /** 名稱（含小字）的寬 */
   lw: number
   /** 名稱（含小字）的高 */
@@ -232,39 +239,70 @@ export function layoutShape(input: ShapeLayoutInput, width: number, measure: Mea
       n.role === 'anchor' ? (phone ? 12 : 13) : n.role === 'class' ? (phone ? 11 : 12) : phone ? 9 : 10
     const side: ShapeLabelSide = n.column === 0 ? 'l' : n.column === nc - 1 ? 'r' : 'b'
     const weight: 400 | 600 = n.role === 'member' || n.role === 'ellipsis' ? 400 : 600
-    return { ...n, x: 0, y: 0, r, side, weight, lines: [], lw: 0, th: 0 }
+    return { ...n, x: 0, y: 0, r, side, weight, lines: [], subLines: [], lw: 0, th: 0 }
   })
+  const rMax = Math.max(...nodes.map((n) => n.r))
+  // 中間欄的名稱置中在圖示下方、往左右各伸出一半，最寬只能到 2 ×（欄距 − 圖示半徑 − 6），
+  // 才碰不到左右兩欄的圓（窄螢幕時原本的 124px 下限會伸進右欄，點右欄的圓會點到中間欄的名稱）
+  const middleCap = (g: number) => 2 * (g - rMax - LABEL_CLEAR_PX)
+  const middleWidth = (g: number) => Math.min(Math.max(phone ? 124 : 56, g - 16), middleCap(g))
+  // 左右兩欄名稱的寬度上限；欄距不夠讓中間欄名稱有 MIDDLE_LABEL_MIN_PX 時往下縮
+  const sideCap = new Map<number, number>()
 
-  const fit = (middleWidth: number) => {
+  const wrapTo = (text: string, maxW: number, weight: 400 | 600) =>
+    wrapLabel(text, maxW, measure).map((t) =>
+      measure(t, weight) > maxW + 1 ? clipLabel(t, maxW, weight, measure) : t,
+    )
+  const subWidth = (t: string) => (measure(t, 400) * SHAPE_SUB_PX) / SHAPE_LABEL_PX
+  const balancedWrap = (text: string, maxW: number) => {
+    const lines = wrapTo(text, maxW, 400)
+    if (lines.length < 2) return lines
+    // 從平均寬度往上找，找到行數不變、又不用截斷的最窄寬度
+    for (let w = measure(text, 400) / lines.length; w < maxW; w += 2) {
+      const tryLines = wrapLabel(text, w, measure)
+      if (tryLines.length === lines.length && tryLines.every((t) => measure(t, 400) <= maxW)) return tryLines
+    }
+    return lines
+  }
+  const fit = (g: number) => {
     for (const n of nodes) {
-      const maxW =
-        n.side === 'b' ? Math.max(phone ? 124 : 56, middleWidth) : n.role === 'anchor' ? anchorMax : sideMax
-      n.lines =
-        n.role === 'ellipsis'
-          ? ['']
-          : wrapLabel(n.label, maxW, measure).map((t) =>
-              measure(t, n.weight) > maxW + 1 ? clipLabel(t, maxW, n.weight, measure) : t,
-            )
-      const subW = n.sub ? (measure(n.sub, 400) * SHAPE_SUB_PX) / SHAPE_LABEL_PX : 0
-      n.lw = Math.max(...n.lines.map((t) => (t ? measure(t, n.weight) : 0)), subW)
-      n.th = n.lines.length * SHAPE_LINE_PX + (n.sub ? SHAPE_SUB_LINE_PX : 0)
+      const roleMax = n.role === 'anchor' ? anchorMax : sideMax
+      const maxW = n.side === 'b' ? middleWidth(g) : Math.min(roleMax, sideCap.get(n.column) ?? roleMax)
+      n.lines = n.role === 'ellipsis' ? [''] : wrapTo(n.label, maxW, n.weight)
+      // 小字也照同一個寬度斷行（中間欄窄的時候「沒有實作使用」會分兩行），分行時各行盡量一樣長，
+      // 不留一個字自己一行（「沒有實作使／用」→「沒有實／作使用」）
+      n.subLines = n.sub ? balancedWrap(n.sub, maxW) : []
+      n.lw = Math.max(...n.lines.map((t) => (t ? measure(t, n.weight) : 0)), ...n.subLines.map(subWidth))
+      n.th = n.lines.length * SHAPE_LINE_PX + n.subLines.length * SHAPE_SUB_LINE_PX
     }
   }
+  const labelWidth = (c: number) => Math.max(0, ...nodes.filter((n) => n.column === c).map((n) => n.lw))
   const margin = (c: number) => {
     const col = nodes.filter((n) => n.column === c)
     return col.length ? Math.max(...col.map((n) => n.lw + n.r + 6)) + 6 : 0
   }
+  const gapOf = () => Math.min(gapMax, (width - margin(0) - margin(nc - 1)) / (nc - 1))
 
-  fit(gapMax - 30)
-  let left = margin(0)
-  let right = margin(nc - 1)
-  let gap = Math.min(gapMax, (width - left - right) / (nc - 1))
-  if (gap < gapMax) {
-    fit(gap - 16)
-    left = margin(0)
-    right = margin(nc - 1)
-    gap = Math.min(gapMax, (width - left - right) / (nc - 1))
+  fit(gapMax - 14)
+  let gap = gapOf()
+  // 三欄以上、欄距太小：把左右兩欄的名稱依比例縮窄（換更多行），讓出欄距。最多縮三次
+  const minGap = rMax + LABEL_CLEAR_PX + MIDDLE_LABEL_MIN_PX / 2
+  for (let i = 0; nc >= 3 && gap < minGap && i < 3; i++) {
+    const lw0 = labelWidth(0)
+    const lwN = labelWidth(nc - 1)
+    const overhead = margin(0) - lw0 + margin(nc - 1) - lwN
+    const k = (width - (nc - 1) * minGap - overhead) / (lw0 + lwN)
+    if (!(k > 0) || k >= 1) break
+    sideCap.set(0, Math.max(40, lw0 * k))
+    sideCap.set(nc - 1, Math.max(40, lwN * k))
+    fit(gap)
+    gap = gapOf()
   }
+  // 左右兩欄的名稱寬度跟欄距無關，所以這次重排不會再改變欄距
+  fit(gap)
+  gap = gapOf()
+  const left = margin(0)
+  const right = margin(nc - 1)
   const x0 = left + Math.max(0, (width - (left + gap * (nc - 1) + right)) / 2)
 
   for (let c = 0; c < nc; c++) {

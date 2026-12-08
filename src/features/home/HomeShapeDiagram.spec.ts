@@ -133,6 +133,13 @@ describe('HomeShapeDiagram：實例圖點條目標出它的路', () => {
     expect(svg.classes()).toContain('is-pinned')
     expect(nodeEl(w, 'technique-45').attributes('aria-pressed')).toBe('true')
     expect(readout(w).text()).toBe('技術 · vite')
+    // 焦點移到那個條目，下次 Tab 從它開始
+    expect((document.activeElement as Element).getAttribute('data-node-id')).toBe('technique-45')
+    expect(nodeEl(w, 'technique-45').attributes('tabindex')).toBe('0')
+    // 點擊範圍那一層畫在條目層前面（下面）：跟別的條目疊到時，點圓點還是點到那個條目
+    const hitLayer = hit.element.parentElement!
+    const nodeLayer = nodeEl(w, 'technique-45').element.parentElement!
+    expect(hitLayer.compareDocumentPosition(nodeLayer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // 點名稱不會冒泡成「點空白處」；再點一次名稱取消
     await hit.trigger('click')
     expect(svg.classes()).not.toContain('is-pinned')
