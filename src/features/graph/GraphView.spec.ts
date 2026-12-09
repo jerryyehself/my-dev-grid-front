@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import GraphView from './GraphView.vue'
@@ -79,8 +79,16 @@ describe('GraphView 的 ?focus=<節點 id>（2D）', () => {
   const cardOf = (wrapper: Awaited<ReturnType<typeof mountView>>) =>
     wrapper.findComponent({ name: 'GraphDetailCard' })
 
+  // jsdom 沒有 scrollIntoView；選取節點後詳情卡會呼叫它
+  const scrollIntoView = vi.fn()
+  beforeEach(() => {
+    scrollIntoView.mockClear()
+    Element.prototype.scrollIntoView = scrollIntoView
+  })
   afterEach(() => {
     mockFetch.dto = { nodes: [], edges: [] }
+    // @ts-expect-error jsdom 本來沒有這個方法，測完還原
+    delete Element.prototype.scrollIntoView
   })
 
   it('它應該在 id 存在時把它交給畫布置中放大，並換上那個節點的詳情卡', async () => {
@@ -127,5 +135,71 @@ describe('GraphView 的 ?focus=<節點 id>（2D）', () => {
 
     expect(canvasOf(wrapper).exists()).toBe(false)
     expect(cardOf(wrapper).exists()).toBe(false)
+  })
+
+  const otherNode = {
+    kind: 'node',
+    id: 'documentation-1',
+    label: '某篇文章',
+    domainType: 'documentation',
+  }
+  const switchMode = async (wrapper: Awaited<ReturnType<typeof mountView>>, label: '2D' | '3D') => {
+    const button = wrapper.findAll('button').find((b) => b.text() === label)
+    await button!.trigger('click')
+    await flushPromises()
+  }
+
+  // 讀者在 /graph?focus=A 點了 B、切 3D 再切回 2D：不能又被拉回 A（詳情卡跟鏡頭都不行）
+  it('它應該在切到 3D 再切回 2D 時不再重新套用已經套用過的 focus', async () => {
+    withNodes()
+    const wrapper = await mountView(null, '?focus=technique-47')
+    expect(canvasOf(wrapper).props('focusNodeId')).toBe('technique-47')
+
+    canvasOf(wrapper).vm.$emit('select', otherNode)
+    await flushPromises()
+    expect(cardOf(wrapper).props('selected')).toMatchObject({ id: 'documentation-1' })
+
+    await switchMode(wrapper, '3D')
+    expect(canvasOf(wrapper).exists()).toBe(false)
+    await switchMode(wrapper, '2D')
+
+    expect(canvasOf(wrapper).props('focusNodeId')).toBeNull()
+    expect(cardOf(wrapper).props('selected')).toMatchObject({ id: 'documentation-1' })
+  })
+
+  it('它應該在網址上的 focus 換成別的值時重新套用', async () => {
+    withNodes()
+    const wrapper = await mountView(null, '?focus=technique-47')
+    await switchMode(wrapper, '3D')
+    await switchMode(wrapper, '2D')
+    expect(canvasOf(wrapper).props('focusNodeId')).toBeNull()
+
+    await wrapper.vm.$router.push('/graph?focus=documentation-1')
+    await flushPromises()
+
+    expect(canvasOf(wrapper).props('focusNodeId')).toBe('documentation-1')
+    expect(cardOf(wrapper).props('selected')).toMatchObject({ id: 'documentation-1' })
+  })
+
+  it('它應該在 3D 先開、第一次切到 2D 時才套用 focus（還沒套用過）', async () => {
+    withNodes()
+    const wrapper = await mountView(null, '?mode=3d&focus=technique-47')
+    await switchMode(wrapper, '2D')
+
+    expect(canvasOf(wrapper).props('focusNodeId')).toBe('technique-47')
+    expect(cardOf(wrapper).props('selected')).toMatchObject({ id: 'technique-47' })
+  })
+
+  // focus 帶出來的選取不捲詳情卡，但之後讀者自己點別的節點，卡片還是要捲進畫面
+  it('它應該在 focus 之後點別的節點時仍把詳情卡捲進畫面', async () => {
+    withNodes()
+    const wrapper = await mountView(null, '?focus=technique-47')
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    canvasOf(wrapper).vm.$emit('select', otherNode)
+    await flushPromises()
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest' }))
   })
 })

@@ -261,9 +261,9 @@ describe('首頁網路圖：點節點', () => {
     await click(wrapper, 'implementation-1')
     await click(wrapper, 'technique-2')
     expect(readout(wrapper)).toContain('技術 · 名稱 technique-2')
-    // 技術節點站上沒有自己的頁面，讀出列只有「在圖譜中看」這一個連結
+    // 技術節點站上沒有自己的頁面，讀出列只有「在圖譜中看 →」這一個連結
     const links = wrapper.findAll('p[aria-live] a')
-    expect(links.map((l) => l.text())).toEqual(['在圖譜中看'])
+    expect(links.map((l) => l.text())).toEqual(['在圖譜中看 →'])
   })
 
   describe('「在圖譜中看」', () => {
@@ -283,9 +283,9 @@ describe('首頁網路圖：點節點', () => {
       const { wrapper } = await mountPanel(withLayout())
       await click(wrapper, id)
 
-      expect(graphLink(wrapper).text(), kindName).toBe('在圖譜中看')
+      expect(graphLink(wrapper).text(), kindName).toBe('在圖譜中看 →')
       expect(graphLink(wrapper).attributes('href')).toBe(`/graph?focus=${id}`)
-      expect(wrapper.findAll('p[aria-live] a').map((l) => l.text())).toEqual([...existing, '在圖譜中看'])
+      expect(wrapper.findAll('p[aria-live] a').map((l) => l.text())).toEqual([...existing, '在圖譜中看 →'])
     })
 
     it('它應該點下去以後真的導到 /graph?focus=<id>', async () => {
