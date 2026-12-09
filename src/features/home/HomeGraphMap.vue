@@ -105,6 +105,8 @@ const readout = computed(() => {
     kind: nodeKindLabel({ domainType: n.type, subtype: n.subtype }),
     label: n.label,
     link: graphNodeLink({ id: n.id, domainType: n.type, subtype: n.subtype, url: n.url }),
+    // 每個節點都能到 /graph 看它：技術節點站上沒有自己的頁面，這是它唯一的連結
+    graphTo: { path: '/graph', query: { focus: n.id } },
   }
 })
 
@@ -297,6 +299,12 @@ const edgePos = (source: string, target: string) => {
           rel="noopener noreferrer"
           class="inline-flex items-center min-h-11 text-(--text-accent) underline underline-offset-4"
           >{{ readout.link.text }}</a
+        >
+        <RouterLink
+          :to="readout.graphTo"
+          class="inline-flex items-center min-h-11 text-(--text-accent) underline underline-offset-4"
+          data-test="readout-graph-link"
+          >在圖譜中看</RouterLink
         >
       </template>
     </p>
