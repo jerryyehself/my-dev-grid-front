@@ -59,6 +59,28 @@ const detailIndex = computed(() =>
 const showIndirect = ref(false)
 const canvas = ref<InstanceType<typeof KnowledgeGraphCanvas>>()
 
+// /graph?focus=<節點 id>（例如首頁讀出列的「在圖譜中看」）：2D 畫布選取並置中放大那個節點，詳情卡跟著換，
+// 等於讀者在這頁自己點了它。id 不在資料裡（打錯、已下架、舊連結）、focus 不是單一字串、或在 3D 檢視，
+// 一律當沒有這個參數，頁面照常打開、不報錯。
+const focusTarget = computed(() => {
+  const f = route.query.focus
+  if (mode.value !== '2d' || typeof f !== 'string' || !f) return null
+  return graphData.value?.nodes.some((n) => n.id === f) ? f : null
+})
+// 由 focus 帶出來的選取不把詳情卡捲進畫面：讀者是衝著圖來的，圖要留在眼前
+let skipDetailScroll = false
+watch(
+  [focusTarget, detailIndex],
+  ([id, index]) => {
+    if (!id || !index) return
+    const next = nodeSelectionOf(index, id)
+    if (!next) return
+    skipDetailScroll = true
+    selected.value = next
+  },
+  { immediate: true },
+)
+
 // 詳情卡裡按了某個節點名稱：卡片換成那個節點；2D 畫布也跟著固定選取它、鏡頭移過去
 function selectNodeFromCard(id: string) {
   if (!detailIndex.value) return
@@ -79,6 +101,10 @@ function closeDetail() {
 const detailCard = ref<HTMLElement>()
 watch(selected, async (sel) => {
   if (!sel) return
+  if (skipDetailScroll) {
+    skipDetailScroll = false
+    return
+  }
   await nextTick()
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   detailCard.value?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' })
@@ -111,6 +137,7 @@ const pathResult = ref<GraphPathDto | null>(null)
         details="emit"
         label="知識圖譜"
         :highlight-path="pathResult"
+        :focus-node-id="focusTarget"
         @select="selected = $event"
       />
     </template>

@@ -93,6 +93,12 @@ const props = withDefaults(
      * 整張圖的形狀留在畫面上（首頁要的是形狀，路線只是在圖上亮起來）。
      */
     homeMode?: boolean
+    /**
+     * 要選取並置中放大的節點 id（/graph?focus=<id>）：力模擬第一次收斂、框景完之後固定選取它，
+     * 鏡頭移到它身上並放大；收斂之後 id 才變的話馬上做。id 不在這份資料裡就什麼都不做。
+     * 只負責畫布這一半——詳情卡由頁面自己換（跟 pinNode 一樣不發 select）。
+     */
+    focusNodeId?: string | null
   }>(),
   // 同類聚集 0.08 的由來（2026-10-02 拿真實 60 節點資料、4 個亂數種子平均調過）：指標是
   // 「各類別節點到自己類別重心的平均距離 ÷ 全部節點到整體重心的平均距離」（越小越成團）跟
@@ -112,6 +118,7 @@ const props = withDefaults(
     details: 'popover',
     highlightPath: null,
     homeMode: false,
+    focusNodeId: null,
   },
 )
 
@@ -846,6 +853,7 @@ async function boot() {
       fitView(0, pathFitFilter())
       if (props.homeMode) revealRoute(0)
       settling.value = false
+      if (props.focusNodeId) focusOnNode(props.focusNodeId, 0)
     })
   graph.d3Force('charge')?.strength(-130)
   graph.d3Force('link')?.distance(58)
@@ -1160,6 +1168,29 @@ function pinNode(id: string | null) {
   forceRedraw()
 }
 defineExpose({ pinNode })
+
+// /graph?focus=<id>：固定選取該節點，鏡頭移過去並放大到至少 FOCUS_ZOOM（原本就比這更近就不縮回來）。
+// 不發 select（頁面自己換詳情卡）。找不到節點、力模擬還沒收斂（節點還沒有座標）都回 false、不動畫面；
+// 收斂時 onEngineStop 會再呼叫一次。
+const FOCUS_ZOOM = 2.5
+function focusOnNode(id: string, durationMs: number): boolean {
+  const n = simNodes.find((x) => x.id === id)
+  if (!graph || !n || n.x == null || n.y == null) return false
+  pinnedNodeId = id
+  popover.open = false
+  graph.centerAt(n.x, n.y, durationMs)
+  graph.zoom(clampZoom(Math.max(graph.zoom(), FOCUS_ZOOM)), durationMs)
+  forceRedraw()
+  return true
+}
+watch(
+  () => props.focusNodeId,
+  (id) => {
+    if (!id || settling.value) return
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    focusOnNode(id, reduceMotion ? 0 : 400)
+  },
+)
 
 watch(
   () => props.highlightPath,
