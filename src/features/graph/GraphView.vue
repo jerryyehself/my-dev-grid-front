@@ -14,6 +14,7 @@ import GraphPathDiagram from './GraphPathDiagram.vue'
 import type { GraphPocSelection } from './graphPocData'
 import { fetchGraphOrDemo, type GraphDto, type GraphPathDto } from '@/api/graph'
 import { LOADING_GRAPH_TEXT } from '@/copy/common'
+import { hideUnpublishedNodes } from './graphVisibility'
 
 const route = useRoute()
 const mode = ref<'2d' | '3d'>(route.query.mode === '3d' ? '3d' : '2d')
@@ -40,7 +41,8 @@ const graphDataError = ref<string | null>(null)
 onMounted(async () => {
   const { dto, loadError: error } = await fetchGraphOrDemo()
   graphDataError.value = error
-  graphData.value = dto
+  // 未公開的文件節點與它們的邊先拿掉（開關見 graphVisibility.ts）；focus、詳情卡索引、畫布都吃這份
+  graphData.value = hideUnpublishedNodes(dto)
 })
 watch([mode, graphDataError], () => {
   if (mode.value === '2d') loadError.value = graphDataError.value

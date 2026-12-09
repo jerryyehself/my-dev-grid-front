@@ -35,6 +35,7 @@
 // 拿掉的還有 api/graph.ts 的 fetchScopes()/fetchNodeScopeIds()——那兩個 API 呼叫存在的唯一
 // 理由就是算這個分區，沒有分區邏輯在用就是純粹浪費一次網路來回。
 
+import { hideUnpublishedNodes } from './graphVisibility'
 import { fetchGraphOrDemo, type GraphEdgeDto, type GraphNodeDto, type GraphNodeType } from '@/api/graph'
 
 export interface GraphPocNode {
@@ -123,7 +124,9 @@ function toGraphPocLinks(edges: GraphEdgeDto[]): GraphPocLink[] {
 // 同樣呼叫 /api/graph、卻已經有 demo fallback 的情況不一致——單純是這頁在
 // fetchGraphOrDemo() 出現前就存在，後來沒有回頭補上，不是刻意要求這頁一定要接後端。
 export async function fetchGraphPocData(): Promise<{ nodes: GraphPocNode[]; links: GraphPocLink[]; loadError: string | null }> {
-  const { dto, loadError } = await fetchGraphOrDemo()
+  const { dto: fullDto, loadError } = await fetchGraphOrDemo()
+  // 3D 與路徑查詢的起訖點清單也不列未公開的文件（開關見 graphVisibility.ts）
+  const dto = hideUnpublishedNodes(fullDto)
 
   return {
     nodes: toGraphPocNodes(dto.nodes, dto.edges),
