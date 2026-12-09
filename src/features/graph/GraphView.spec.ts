@@ -137,6 +137,45 @@ describe('GraphView 的 ?focus=<節點 id>（2D）', () => {
     expect(cardOf(wrapper).exists()).toBe(false)
   })
 
+  // 未公開的文件在 /graph 藏起來（graphVisibility.ts）：畫布拿到的資料沒有它與它的邊，
+  // 指到它的 focus 等於「id 不在資料裡」，照常打開、不選取、不報錯
+  const withDraft = () => {
+    mockFetch.dto = {
+      nodes: [
+        node('technique-47', 'technique', 'PHP'),
+        { ...node('documentation-1', 'documentation', '某篇文章'), active: true },
+        { ...node('documentation-9', 'documentation', '未公開'), active: false },
+      ],
+      edges: [
+        { source: 'documentation-9', target: 'technique-47', predicate: 'about', label: null, relation_id: 1 },
+        { source: 'documentation-1', target: 'technique-47', predicate: 'about', label: null, relation_id: 1 },
+      ],
+    }
+  }
+
+  it('它應該只把已公開的節點與它們之間的邊交給畫布', async () => {
+    withDraft()
+    const wrapper = await mountView(null)
+
+    const data = canvasOf(wrapper).props('data') as { nodes: { id: string }[]; edges: unknown[] }
+    expect(data.nodes.map((n) => n.id)).toEqual(['technique-47', 'documentation-1'])
+    expect(data.edges).toHaveLength(1)
+  })
+
+  it('它應該在 focus 指到被藏起來的節點時照常打開，不選取、不報錯', async () => {
+    withDraft()
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const wrapper = await mountView(null, '?focus=documentation-9')
+
+    expect(canvasOf(wrapper).exists()).toBe(true)
+    expect(canvasOf(wrapper).props('focusNodeId')).toBeNull()
+    expect(cardOf(wrapper).exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(errorSpy).not.toHaveBeenCalled()
+    errorSpy.mockRestore()
+  })
+
   const otherNode = {
     kind: 'node',
     id: 'documentation-1',
