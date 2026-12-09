@@ -304,7 +304,7 @@ const edgePos = (source: string, target: string) => {
           :to="readout.graphTo"
           class="inline-flex items-center min-h-11 text-(--text-accent) underline underline-offset-4"
           data-test="readout-graph-link"
-          >在圖譜中看</RouterLink
+          >在圖譜中看 →</RouterLink
         >
       </template>
     </p>
