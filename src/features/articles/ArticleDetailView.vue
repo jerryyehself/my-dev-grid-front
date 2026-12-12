@@ -213,7 +213,12 @@ const loadError = ref<string | null>(null)
 const notFound = ref(false)
 const fallbackError = ref<string | null>(null)
 
+// 同一個元件會在文章之間重用（換 id 不重建），也可能在重試時重疊：只有最後一次發出的請求可以寫畫面，
+// 較早發出、較晚回來的結果丟掉，不然舊文章會蓋過新文章（或舊的失敗蓋過新的內文）
+let latestLoad = 0
+
 async function load() {
+  const thisLoad = ++latestLoad
   ready.value = false
   loadError.value = null
   notFound.value = false
@@ -227,12 +232,14 @@ async function load() {
       fetchArticleOrDemo(articleId.value),
       fetchArticlesOrDemo(),
     ])
+    if (thisLoad !== latestLoad) return
     article.value = a
     // 排序要跟文章列表一致（日期由新到舊），上一篇／下一篇才對得上列表看到的順序（方向見 adjacentArticles.ts）
     publishedList.value = sortArticlesByDateDesc(all.filter((item) => item.status === 1))
     fallbackError.value = articleError ?? listError
     ready.value = true
   } catch (e) {
+    if (thisLoad !== latestLoad) return
     if (e instanceof ApiHttpError && e.status === 404) notFound.value = true
     else loadError.value = describeLoadError(e)
   }
