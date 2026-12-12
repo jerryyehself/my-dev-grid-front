@@ -29,13 +29,10 @@ const MODES = [
 // 自己那次 fetch 的結果即可，不用互相同步。
 const loadError = ref<string | null>(null)
 
-// 2D 是跟首頁共用的 KnowledgeGraphCanvas（D-87），資料由頁面取（跟首頁一樣走
-// fetchGraphOrDemo，失敗時退回示範資料並顯示 loadError）。3D 照舊自己取。
-// /graph 2D 用自由排版（D-87 比較過）：拿真實 60 節點資料比，三層疊圖把文件框在左上的圓裡，
-// 「PHP 官方文件」「TypeScript 官方文件」離它們說明的技術隔了大半張圖、拉出橫跨整張圖的長線；
-// 自由排版裡每份官方文件就貼在它的技術旁邊，thesis 這類自成一群的專案也看得出來。這頁是拿來
-// 追關係、查路徑的，排版要先讓「誰連到誰」好讀。首頁維持三層疊圖。
-const GRAPH_LAYOUT = 'free' as const
+// 2D 是 KnowledgeGraphCanvas（D-87），資料由頁面取（走 fetchGraphOrDemo，失敗時退回示範資料
+// 並顯示 loadError）。3D 照舊自己取。
+// 2D 用自由排版（D-87 比較過）：這頁是拿來追關係、查路徑的，排版要先讓「誰連到誰」好讀，
+// 每份官方文件貼在它說明的技術旁邊，自成一群的專案也看得出來。
 const graphData = shallowRef<GraphDto | null>(null)
 const graphDataError = ref<string | null>(null)
 onMounted(async () => {
@@ -141,8 +138,7 @@ const pathResult = ref<GraphPathDto | null>(null)
 
     <GraphPathSearch @result="pathResult = $event" />
 
-    <!-- 2D：跟首頁同一個畫布元件（D-87），差別只在 props：高度、詳情改用下面的卡片、路徑高亮。
-         排版：首頁的三層疊圖或自由排版，見 layout 的說明與 D-87 報告的比較截圖 -->
+    <!-- 2D：畫布元件的 props 決定高度、詳情改用下面的卡片、路徑高亮（D-87） -->
     <template v-if="mode === '2d'">
       <BaseLoadingBlock v-if="!graphData" height="520px">{{ LOADING_GRAPH_TEXT }}</BaseLoadingBlock>
       <KnowledgeGraphCanvas
@@ -150,7 +146,6 @@ const pathResult = ref<GraphPathDto | null>(null)
         ref="canvas"
         v-model:show-indirect="showIndirect"
         :data="graphData"
-        :layout="GRAPH_LAYOUT"
         :height="520"
         details="emit"
         label="知識圖譜"
@@ -167,7 +162,7 @@ const pathResult = ref<GraphPathDto | null>(null)
          好才會真的查詢，pathResult 是 null 代表還沒查，這裡不用顯示任何東西。 -->
     <GraphPathDiagram v-if="pathResult" :path="pathResult" />
 
-    <!-- 3D 的圖例與操作說明。2D 的圖例、操作說明在共用畫布元件裡（D-87），這裡不重複 -->
+    <!-- 3D 的圖例與操作說明。2D 的圖例、操作說明在畫布元件裡（D-87），這裡不重複 -->
     <div
       v-if="mode === '3d'"
       class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-(length:--type-label-size) text-(--text-ink-muted)"
