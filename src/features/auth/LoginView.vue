@@ -5,6 +5,7 @@
 // 這不是新設計，是同一組 v1 登入需求（D-34）在第二個
 // repo 的實作，所以不重新畫一份 mockup，直接用這個專案既有的 Base* 元件
 // 跟 CSS token 重建同樣的資訊結構。
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseCard from '@/components/BaseCard.vue'
@@ -34,8 +35,10 @@ const NOT_AUTHORIZED_TEXT = '這個帳號沒有開放登入。'
 // 被導來的說明。登入成功一律去 /admin（AuthCallbackView 固定 replace 到 /admin），
 // redirect 參數不會跟著 OAuth 流程帶回來，所以這句不承諾「登入後會回到原本的頁面」，只說為什麼會在這裡。
 const LOGIN_REQUIRED_TEXT = '這個頁面需要登入。'
-const authErrorCode = typeof route.query.auth_error === 'string' ? route.query.auth_error : ''
-const notAuthorized = authErrorCode === NOT_AUTHORIZED_CODE
+// 以下由網址推出來的狀態都是 computed：同一個登入頁元件會被重用（RouterView 沒有 key），
+// 在 /login 的不同網址之間換（導覽列「登入」、上一頁／下一頁）時，元件不會重建，一次性讀值會留著舊畫面。
+const authErrorCode = computed(() => (typeof route.query.auth_error === 'string' ? route.query.auth_error : ''))
+const notAuthorized = computed(() => authErrorCode.value === NOT_AUTHORIZED_CODE)
 // 其他錯誤：登入可以再試一次，照舊顯示錯誤框，登入鈕留著。網址上的 auth_error 是任何人都能改的字串，
 // 所以只認後端實際會送的代碼（TokenSocialAuthController：state_expired、not_authorized），
 // 認得的才顯示各自的說明；其他任何值一律顯示同一句，代碼不回顯到畫面上。
@@ -43,13 +46,15 @@ const AUTH_ERROR_TEXTS: Record<string, string> = {
   state_expired: '登入沒有完成，請再試一次。',
 }
 const AUTH_ERROR_GENERIC_TEXT = '登入失敗，請再試一次。'
-const authError = !authErrorCode || notAuthorized
-  ? ''
-  : Object.hasOwn(AUTH_ERROR_TEXTS, authErrorCode)
-    ? AUTH_ERROR_TEXTS[authErrorCode]
-    : AUTH_ERROR_GENERIC_TEXT
+const authError = computed(() =>
+  !authErrorCode.value || notAuthorized.value
+    ? ''
+    : Object.hasOwn(AUTH_ERROR_TEXTS, authErrorCode.value)
+      ? AUTH_ERROR_TEXTS[authErrorCode.value]
+      : AUTH_ERROR_GENERIC_TEXT,
+)
 // redirect 要是站內路徑才算「被導來」：同 safeRedirect 的規則，不認得的值不顯示說明
-const redirected = !authErrorCode && safeRedirect(route.query.redirect, '') !== ''
+const redirected = computed(() => !authErrorCode.value && safeRedirect(route.query.redirect, '') !== '')
 </script>
 
 <template>
