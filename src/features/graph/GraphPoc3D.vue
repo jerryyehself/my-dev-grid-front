@@ -161,7 +161,9 @@ onMounted(async () => {
     graphPocLinks = links
     emit('loadError', loadError)
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '載入知識圖譜資料失敗'
+    // 固定文案，不顯示 e.message（給開發者讀的句子，不該給訪客看）
+    console.warn('[graph] 載入知識圖譜資料失敗', e)
+    error.value = '載入知識圖譜資料失敗'
     loading.value = false
     return
   }
