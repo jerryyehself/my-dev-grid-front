@@ -106,24 +106,9 @@ export async function fetchArticle(id: number): Promise<ArticleDto> {
  * 編輯頁用 fetchArticle，不受這個限制。
  */
 export async function fetchPostArticle(id: number): Promise<ArticleDto> {
-  // allSettled 而不是 all：文章自己的錯誤（含它自己的 404）優先，不被分類查詢先到的失敗蓋掉
-  const [scopeResult, articleResult] = await Promise.allSettled([postScopeIdOnce(), fetchArticle(id)])
-  if (articleResult.status === 'rejected') throw articleResult.reason
-  if (scopeResult.status === 'rejected') throw scopeLookupFailure(scopeResult.reason)
-  if (articleResult.value.type !== scopeResult.value) throw new ApiHttpError(404, `/documentations/${id}`)
-  return articleResult.value
-}
-
-/**
- * 分類查詢（/scopes）自己回 404，不代表「這篇文章不存在」：文章頁只用狀態碼 404 判斷找不到，
- * 原樣丟出去會把分類端點的問題說成文章消失、而且沒有重新載入。改成沒有狀態碼的一般 Error，
- * 頁面走載入失敗（有重新載入）；訪客看不到原始訊息（describeLoadError 對一般 Error 回空字串）。
- */
-function scopeLookupFailure(e: unknown): unknown {
-  if (e instanceof ApiHttpError && e.status === 404) {
-    return new Error(`文章分類查詢失敗：${e.message}`, { cause: e })
-  }
-  return e
+  const [scopeId, article] = await Promise.all([postScopeIdOnce(), fetchArticle(id)])
+  if (article.type !== scopeId) throw new ApiHttpError(404, `/documentations/${id}`)
+  return article
 }
 
 /** 文章顯示用的日期（YYYY-MM-DD）：優先用 creation_date，沒有才退回 created_at。 */

@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   fetchArticleOrDemo,
   fetchArticlesOrDemo,
-  fetchPostArticle,
   sortArticlesByDateDesc,
   withTechniqueLabels,
   type ArticleDto,
@@ -115,57 +114,6 @@ describe('fetchArticleOrDemo', () => {
   it('它應該在發生錯誤且 demo 清單沒有這個 id 時照樣丟錯', async () => {
     mockFetch.mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(fetchArticleOrDemo(999999)).rejects.toThrow()
-  })
-
-  // 分類端點（/scopes）出的問題不是「這篇文章不存在」：文章頁只用狀態碼 404 判斷找不到，
-  // 所以分類端點的 404 不能原樣變成文章的 404
-  describe('分類查詢（/scopes）失敗', () => {
-    const realArticle = { id: demoId, type: 3, title: 'real', techniques: [], implementations: [] }
-
-    // 分類 id 查一次就快取在模組裡（postScopeIdOnce）；要讓 /scopes 失敗得重載模組，不然吃到前面測試的快取
-    let fetchOrDemo: typeof fetchArticleOrDemo
-    let fetchPost: typeof fetchPostArticle
-    beforeEach(async () => {
-      vi.resetModules()
-      ;({ fetchArticleOrDemo: fetchOrDemo, fetchPostArticle: fetchPost } = await import('./articles'))
-    })
-
-    function mockScopes(scopesStatus: number, articleStatus = 200) {
-      mockFetch.mockImplementation(async (url: string) => {
-        if (url.includes('/scopes')) return jsonResponse({ message: 'Not Found' }, scopesStatus)
-        return jsonResponse(articleStatus === 200 ? realArticle : { message: 'x' }, articleStatus)
-      })
-    }
-
-    it('它應該在文章正常、分類端點回 404 時不丟 404（頁面才不會說找不到），改用同 id 的填充文章', async () => {
-      mockScopes(404)
-      const result = await fetchOrDemo(demoId)
-      expect(result.article.id).toBe(demoId)
-      expect(result.loadError).not.toBeNull()
-    })
-
-    it('它應該在文章正常、分類端點回 404、demo 又沒有這個 id 時丟出沒有 404 狀態碼的錯誤', async () => {
-      mockFetch.mockImplementation(async (url: string) =>
-        url.includes('/scopes')
-          ? jsonResponse({ message: 'Not Found' }, 404)
-          : jsonResponse({ ...realArticle, id: 999999 }),
-      )
-      const err = await fetchOrDemo(999999).catch((e: unknown) => e)
-      expect(err).toBeInstanceOf(Error)
-      expect(err).not.toHaveProperty('status', 404)
-    })
-
-    it('它應該在分類端點回 500 時照樣不是 404', async () => {
-      mockScopes(500)
-      const err = await fetchPost(demoId).catch((e: unknown) => e)
-      expect(err).toMatchObject({ status: 500 })
-    })
-
-    it('它應該在文章自己回 404 時仍是 404，即使分類端點同時失敗', async () => {
-      mockScopes(404, 404)
-      await expect(fetchPost(demoId)).rejects.toMatchObject({ status: 404 })
-      await expect(fetchOrDemo(demoId)).rejects.toMatchObject({ status: 404 })
-    })
   })
 })
 
