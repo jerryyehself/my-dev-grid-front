@@ -1,6 +1,6 @@
 // 匯入頁測試共用的清單資料：每種狀態各一列，欄位照後端 GET /article-sources 的回應。
 // 只給 *.spec.ts 用。
-import type { SourceItem, SourceListing } from './articleImportApi'
+import type { ChangeReason, ParagraphSummary, SourceItem, SourceListing } from './articleImportApi'
 
 export const COMMIT = 'c'.repeat(40)
 
@@ -21,8 +21,30 @@ export function sourceItem(overrides: Partial<SourceItem> & Pick<SourceItem, 'st
     reason: null,
     reason_message: null,
     warnings: [],
+    change_reason: null,
+    paragraph_summary: null,
     ...overrides,
   }
+}
+
+// 後端 GET /article-sources 實際回過的變動摘要（changed、conflict 才有，其他狀態兩個欄位都是 null）。
+/** 只有 about_techniques 多了站上沒看過的名稱：內文與段落都沒變。 */
+export const ABOUT_ONLY_REASON: ChangeReason = { front_matter_fields: ['about_techniques'], body_changed: false }
+export const ABOUT_ONLY_PARAGRAPHS: ParagraphSummary = {
+  changed: 0,
+  added: 0,
+  removed: 0,
+  id_only_changed: 0,
+  changed_titles: [],
+}
+/** 原稿第一次補寫段落 ID（PR #8 的文章）：內文雜湊變了，但沒有任何段落的標題與內容變動。 */
+export const ID_ONLY_REASON: ChangeReason = { front_matter_fields: [], body_changed: true }
+export const ID_ONLY_PARAGRAPHS: ParagraphSummary = {
+  changed: 0,
+  added: 0,
+  removed: 0,
+  id_only_changed: 9,
+  changed_titles: [],
 }
 
 export const NEW_ITEM = sourceItem({ status: 'new', key: 'new-note', path: 'notes/new-note.md', title: '新的筆記', blob_sha: sha('1') })
