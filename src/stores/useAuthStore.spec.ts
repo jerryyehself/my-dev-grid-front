@@ -144,6 +144,72 @@ describe('useAuthStore：登入結果提示', () => {
   })
 })
 
+describe('useAuthStore：登出請求重疊', () => {
+  // 受控的回應：測試自己決定每個登出請求什麼時候、怎麼結束
+  function controlledLogout() {
+    const pending: ((res: Response | Error) => void)[] = []
+    const fn = mockFetch(
+      () =>
+        new Promise<Response>((resolve, reject) => {
+          pending.push((res) => (res instanceof Error ? reject(res) : resolve(res)))
+        }),
+    )
+    return { fn, pending }
+  }
+
+  it('它應該在登出請求還沒回來時再按一次，共用同一個請求（只打一次 /auth/logout）', async () => {
+    const { fn, pending } = controlledLogout()
+    const auth = useAuthStore()
+    auth.token = 't'
+    const first = auth.logout()
+    const second = auth.logout()
+    expect(fn).toHaveBeenCalledTimes(1)
+
+    pending[0]!(Response.json({ message: '已登出。' }))
+    expect(await first).toBe(true)
+    expect(await second).toBe(true)
+    expect(auth.isAuthenticated).toBe(false)
+    expect(auth.notice).toEqual({ tone: 'success', text: '已登出' })
+  })
+
+  it('它應該在請求結束後再登出時重新送一次（不是永遠回舊結果）', async () => {
+    let attempt = 0
+    const fn = mockFetch(() =>
+      ++attempt === 1 ? new Response(null, { status: 503 }) : Response.json({ message: '已登出。' }),
+    )
+    const auth = useAuthStore()
+    auth.token = 't'
+    expect(await auth.logout()).toBe(false)
+    expect(await auth.logout()).toBe(true)
+    expect(fn).toHaveBeenCalledTimes(2)
+  })
+
+  it('它應該在登出失敗的期間登入狀態已被別的原因清掉時，不跳出「目前仍是登入狀態」的卡片', async () => {
+    const { pending } = controlledLogout()
+    const auth = useAuthStore()
+    auth.token = 't'
+    const result = auth.logout()
+    auth.clearSession() // 例如別的請求收到 401
+    pending[0]!(new Response(null, { status: 503 }))
+
+    expect(await result).toBe(false)
+    expect(auth.isAuthenticated).toBe(false)
+    expect(auth.notice).toBeNull()
+  })
+
+  it('它應該在登入狀態被別的原因清掉時撤掉舊的「再按一次登出」卡片，但不動其他提示', async () => {
+    const auth = useAuthStore()
+    auth.token = 't'
+    auth.setNotice({ tone: 'error', title: '登出沒有完成', text: '目前仍是登入狀態。', action: 'logout' })
+    auth.clearSession()
+    expect(auth.notice).toBeNull()
+
+    auth.setNotice({ tone: 'success', text: '已登出' })
+    auth.clearSession()
+    expect(auth.notice).toEqual({ tone: 'success', text: '已登出' })
+  })
+})
+
 describe('useAuthStore：refresh() 收到 409（另一個分頁剛用掉同一支 refresh token）', () => {
   it('它應該稍等再重試一次，成功就算換發成功', async () => {
     let attempt = 0

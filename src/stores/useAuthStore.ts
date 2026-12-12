@@ -188,6 +188,9 @@ export const useAuthStore = defineStore('auth', () => {
   /** 清掉登入狀態跟旗標。api/client.ts 確定請求沒登入時也呼叫這支 */
   function clearSession() {
     loginGeneration++
+    // 「登出沒有完成，再按一次登出」的卡片是針對剛才那次登入狀態的；登入狀態已經結束（例如 401 清掉）就撤掉，
+    // 不然卡片上還說「目前仍是登入狀態」，按了也沒有東西可登出
+    if (notice.value?.action === 'logout') notice.value = null
     token.value = null
     user.value = null
     writeSessionHint(false)
@@ -389,7 +392,19 @@ export const useAuthStore = defineStore('auth', () => {
    * 下一個人也能這樣進來。所以保留登入狀態，顯示錯誤，讓使用者再按一次登出。
    * 回傳是否真的登出了。
    */
+  let logoutInFlight: Promise<boolean> | null = null
+
   async function logout(): Promise<boolean> {
+    // 已經有一個登出請求在跑（導覽列的登出鈕、失敗卡片的「再按一次登出」、連按）就共用它的結果，
+    // 不另外再送：兩個請求的回應先後不定，晚到的失敗會把先到的成功蓋掉
+    logoutInFlight ??= sendLogout().finally(() => {
+      logoutInFlight = null
+    })
+    return logoutInFlight
+  }
+
+  async function sendLogout(): Promise<boolean> {
+    const generation = loginGeneration
     let ok = false
     try {
       const res = await fetch(`${BASE_URL}/auth/logout`, {
@@ -403,7 +418,11 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     if (!ok) {
-      notice.value = { tone: 'error', title: '登出沒有完成', text: '目前仍是登入狀態。', action: 'logout' }
+      // 等回應的期間登入狀態已經因為別的原因結束（例如 401 清掉）：前端已經是未登入，
+      // 不要再跳出「目前仍是登入狀態」＋「再按一次登出」
+      if (generation === loginGeneration) {
+        notice.value = { tone: 'error', title: '登出沒有完成', text: '目前仍是登入狀態。', action: 'logout' }
+      }
       return false
     }
 
