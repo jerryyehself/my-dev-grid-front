@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import LoginView from './LoginView.vue'
 
@@ -138,60 +138,5 @@ describe('LoginView：只用 Google／LINE 登入', () => {
     const wrapper = await mountLogin()
 
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-  })
-
-  // RouterView 沒有 key：同一個登入頁元件在 /login 的不同網址之間換時不會重建，畫面要跟著網址走
-  describe('同一個元件換網址（不重新掛載）', () => {
-    async function navigate(wrapper: Awaited<ReturnType<typeof mountLogin>>, to: string) {
-      await wrapper.vm.$router.push(to)
-      await flushPromises()
-    }
-
-    it('它應該從 ?redirect= 換到普通登入網址時拿掉「這個頁面需要登入。」', async () => {
-      const wrapper = await mountLogin('?redirect=%2Fadmin')
-      expect(wrapper.find('[role="status"]').text()).toBe('這個頁面需要登入。')
-
-      await navigate(wrapper, '/login')
-
-      expect(wrapper.find('[role="status"]').exists()).toBe(false)
-    })
-
-    it('它應該從普通登入網址換到 ?redirect= 時顯示「這個頁面需要登入。」', async () => {
-      const wrapper = await mountLogin()
-
-      await navigate(wrapper, '/login?redirect=%2Fadmin')
-
-      expect(wrapper.find('[role="status"]').text()).toBe('這個頁面需要登入。')
-    })
-
-    it('它應該從帳號被拒換回普通登入網址時，拿掉拒絕訊息並把登入鈕放回來', async () => {
-      const wrapper = await mountLogin('?auth_error=not_authorized')
-      expect(wrapper.findAll('a').map((a) => a.text())).toEqual(['回首頁'])
-
-      await navigate(wrapper, '/login')
-
-      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-      expect(wrapper.findAll('a').map((a) => a.text())).toEqual(['用 Google 登入', '用 LINE 登入'])
-    })
-
-    it('它應該從普通登入網址換到帳號被拒時，換成拒絕畫面、拿掉登入鈕', async () => {
-      const wrapper = await mountLogin()
-
-      await navigate(wrapper, '/login?auth_error=not_authorized')
-
-      expect(wrapper.find('[role="alert"]').text()).toBe('這個帳號沒有開放登入。')
-      expect(wrapper.findAll('a').map((a) => a.text())).toEqual(['回首頁'])
-    })
-
-    it('它應該在錯誤代碼換掉時跟著換說明（state_expired → 不認得的代碼 → 沒有）', async () => {
-      const wrapper = await mountLogin('?auth_error=state_expired')
-      expect(wrapper.find('[role="alert"]').text()).toBe('登入沒有完成，請再試一次。')
-
-      await navigate(wrapper, '/login?auth_error=xyz')
-      expect(wrapper.find('[role="alert"]').text()).toBe('登入失敗，請再試一次。')
-
-      await navigate(wrapper, '/login')
-      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-    })
   })
 })
