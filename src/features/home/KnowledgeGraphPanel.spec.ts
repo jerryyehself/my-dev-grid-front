@@ -541,20 +541,26 @@ describe('首頁網路圖：鍵盤', () => {
       expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('implementation-1')
     })
 
-    it('它應該在焦點不在圖裡時（取消選取後也一樣）把焦點交給剛點的節點', async () => {
+    it('它應該在焦點不在圖裡時（觸控、點圖外的東西後）不動焦點，取消選取後也不留下聚焦高亮', async () => {
+      const outside = document.createElement('button')
+      document.body.append(outside)
       const { wrapper } = await mountPanel(withLayout())
-      ;(document.activeElement as HTMLElement | null)?.blur()
+      outside.focus()
       const pos = centre(wrapper, 'technique-2')
       const el = wrapper.get('[data-node-id="technique-2"]').element
-      el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: pos.x, clientY: pos.y }))
-      await flushPromises()
-      expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('technique-2')
+      const click = async () => {
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: pos.x, clientY: pos.y }))
+        await flushPromises()
+      }
+      await click()
+      expect(wrapper.get('.node.is-selected').attributes('data-node-id')).toBe('technique-2')
+      expect(document.activeElement).toBe(outside)
 
-      // 再點一次取消選取：節點全部回來，焦點還在它身上
-      el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: pos.x, clientY: pos.y }))
-      await flushPromises()
+      // 再點一次取消選取：節點全部回來，焦點還在原處（沒有節點被塞進聚焦狀態）
+      await click()
       expect(wrapper.find('.node.is-selected').exists()).toBe(false)
-      expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('technique-2')
+      expect(document.activeElement).toBe(outside)
+      outside.remove()
     })
   })
 

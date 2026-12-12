@@ -152,18 +152,23 @@ function onNodeClick(ev: MouseEvent, id: string) {
     const near = nearestNode(visibleNodes.value, (ev.clientX - rect.left) * k, (ev.clientY - rect.top) * k, HIT_RADIUS_PX)
     if (near) id = near.id
   }
+  // 點之前焦點在圖裡的節點上才需要接住：觸控（例如 iOS Safari 點了不會聚焦）或焦點在圖外時什麼都不做，
+  // 免得把焦點硬塞給節點，focusId 會讓它與鄰居的名稱在取消選取後一直亮著
+  const hadNodeFocus = focusedNodeInStage()
   toggle(id)
-  void keepFocusOn(id)
+  if (hadNodeFocus) void keepFocusOn(id)
+}
+function focusedNodeInStage(): boolean {
+  const active = document.activeElement
+  return active instanceof Element && !!stage.value?.contains(active) && active.hasAttribute('data-node-id')
 }
 // 選取會把不相鄰的節點整個拿掉。滑鼠點下去時焦點在「瀏覽器交給的那個節點」，上面改挑了最近的別的節點時，
 // 原本聚焦的節點可能就在被拿掉的那批裡，焦點會掉到 body，鍵盤使用者得從頭 Tab。
-// 更新完之後焦點不在圖裡的節點上，就把焦點交給剛點的節點（點的節點一定還在：選取與取消選取都留著它）
+// 更新完之後焦點已經不在圖裡的節點上（被拿掉了），就把焦點交給剛點的節點（點的節點一定還在：選取與取消選取都留著它）
 async function keepFocusOn(id: string) {
   await nextTick()
-  const el = stage.value
-  const active = document.activeElement
-  if (!el || (active instanceof Element && active !== el && el.contains(active))) return
-  el.querySelector<SVGGElement>(`[data-node-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
+  if (focusedNodeInStage()) return
+  stage.value?.querySelector<SVGGElement>(`[data-node-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
 }
 function onNodeKeydown(ev: KeyboardEvent, id: string) {
   switch (ev.key) {
