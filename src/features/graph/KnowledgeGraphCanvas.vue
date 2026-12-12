@@ -22,7 +22,6 @@ import { computeDerivedEdges, derivedStrength as derivedStrengthOf } from './der
 import { typeClusterForce } from './clusterForce'
 import {
   controlsBottomInset,
-  fitRouteReveal,
   fitTransformWithInset,
   type FitItem,
 } from './fitView'
@@ -41,19 +40,10 @@ import {
   wheelZoomFactor,
   type PinchStart,
 } from './viewMath'
-import {
-  DEPTH_ORDER,
-  clampToLayer,
-  countByType,
-  layerBoundaryForce,
-  layerGravityForce,
-  layerTargets,
-  type LayerTargets,
-} from './layeredLayout'
 
-// 共用的知識圖譜畫布（D-87）：首頁「知識網路」與 /graph 頁 2D 圖譜共用同一個元件，
-// 兩頁的差異用 props 表達，不複製程式碼。從首頁 KnowledgeGraphPanel.vue 抽出來。
-// 純邏輯（推導邊、顏色、三層排版的力、框景、鏡頭換算）放在同目錄的 .ts 模組，附 vitest 單元測試。
+// /graph 頁 2D 圖譜的畫布（D-87 從首頁共用抽出來；首頁後來改成 HomeGraphMap.vue 的 SVG，
+// 這裡只剩 /graph 一個使用者，首頁專用的分支與三層疊圖都已移除）。
+// 純邏輯（推導邊、顏色、框景、鏡頭換算）放在同目錄的 .ts 模組，附 vitest 單元測試。
 //
 // 互動（D-87 全部打開）：縮放、平移、全部置中、縮放按鈕、操作說明、拖曳節點、顯示設定（節點
 // 顏色／顯示層／間接關聯）、固定選取。畫布嵌在會捲動的頁面裡，所以手勢採「合作式」
@@ -68,12 +58,6 @@ import {
 const props = withDefaults(
   defineProps<{
     data: GraphDto
-    /**
-     * 'layered'：首頁原本的三層疊圖（三個類別各一個圓框、沿對角線錯開）；'free'：拿掉整套
-     * 三層排版（向心力、圓框邊界力、夾回圓框、虛線圓框），只留一般力導向＋同類弱聚集。
-     * 只在掛載時讀一次，切換要重新掛載元件。
-     */
-    layout?: 'layered' | 'free'
     /** 同類弱聚集力的強度（見 clusterForce.ts），0 表示關掉 */
     clusterStrength?: number
     /** 畫布高度（CSS px） */
@@ -87,12 +71,6 @@ const props = withDefaults(
     details?: 'popover' | 'emit'
     /** 路徑查詢結果（/graph 專用）：路徑上的節點與關係提亮，其餘淡化，鏡頭帶過去 */
     highlightPath?: GraphPathDto | null
-    /**
-     * 首頁版本：圖例帶各類數量與「目前路線」（有路線亮起時）；「?」打開的是「閱讀方式」面板
-     * （節點大小、圓框、操作、往 /graph 的連結），不是純操作說明；路線亮起時鏡頭不拉近到路線，
-     * 整張圖的形狀留在畫面上（首頁要的是形狀，路線只是在圖上亮起來）。
-     */
-    homeMode?: boolean
     /**
      * 要選取並置中放大的節點 id（/graph?focus=<id>）：力模擬第一次收斂、框景完之後固定選取它，
      * 鏡頭移到它身上並放大；收斂之後 id 才變的話馬上做。id 不在這份資料裡就什麼都不做。
@@ -111,13 +89,11 @@ const props = withDefaults(
   // 技術、實作被關係線綁著，幾乎不受影響；有感的是關係少的文件。0.04→0.08 文件明顯靠攏、
   // 連線只多拉長一點，0.12 起連線長度的代價變大、開始像 2026-09-14 拿掉的強力分區，所以取 0.08。
   {
-    layout: 'layered',
     clusterStrength: 0.08,
     height: 460,
     label: '知識圖譜',
     details: 'popover',
     highlightPath: null,
-    homeMode: false,
     focusNodeId: null,
   },
 )
@@ -138,18 +114,6 @@ const typeFilter = reactive<Record<GraphNodeType, boolean>>({
 // defineModel 沒綁時就是元件自己的狀態，行為跟原本的 ref 一樣。
 const showIndirect = defineModel<boolean>('showIndirect', { default: false })
 const indirectCount = ref(0)
-// 首頁圖例的各類數量（跟著傳進來的資料算，不另外打 API）
-const legendCounts = computed(() =>
-  props.homeMode
-    ? {
-        documentation: props.data.nodes.filter((n) => n.type === 'documentation').length,
-        technique: props.data.nodes.filter((n) => n.type === 'technique').length,
-        implementation: props.data.nodes.filter((n) => n.type === 'implementation').length,
-        edges: props.data.edges.length,
-      }
-    : null,
-)
-const routeLit = computed(() => props.homeMode && !!props.highlightPath?.found)
 // 圖上沒有任何「關於」連線時，圖例不列「關於」
 const hasAboutLink = computed(() => props.data.edges.some((e) => isAboutLink(e.predicate)))
 const settingsOpen = ref(false)
@@ -262,9 +226,9 @@ let pathEdgeKeys: Set<string> | null = null
 function linkKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`
 }
-// 框景範圍：有路徑結果時只框路徑上的節點（/graph）；首頁版本不拉近，框整張圖
+// 框景範圍：有路徑結果時只框路徑上的節點
 function pathFitFilter(): ((n: SimNode) => boolean) | undefined {
-  if (!pathNodeIds || props.homeMode) return undefined
+  if (!pathNodeIds) return undefined
   return (n) => pathNodeIds?.has(n.id) ?? false
 }
 function isPathEdge(l: SimLink): boolean {
@@ -408,23 +372,7 @@ function labelWidth(n: SimNode): number {
   return shortLabel.get(n.id)?.width ?? 0
 }
 
-let layerTargetsCache: LayerTargets | undefined
-function recomputeLayerTargets() {
-  layerTargetsCache = layerTargets(viewW, viewH, countByType(simNodes))
-}
-
 let simNodes: SimNode[] = []
-
-// 三層疊圖的收尾：不管 layerBoundaryForce 有沒有把力道打平衡，結算時每個節點都夾回自己
-// 類別的圓框內。原本這裡還會把節點夾回畫布邊界（那時不能縮放、鏡頭固定），現在鏡頭由
-// fitView() 框景，夾回畫布邊界只會把圖壓扁，拿掉（D-87）。
-function clampAllNodes() {
-  if (props.layout !== 'layered' || !layerTargetsCache) return
-  for (const n of simNodes) {
-    const target = layerTargetsCache[n.domainType]
-    if (target) clampToLayer(n, target, radiusFor(n))
-  }
-}
 
 // 鏡頭框住整張圖（含標籤，見 fitView.ts）。標籤以「常駐清單」為準：hover 臨時冒出來的名稱
 // 不算進框景，免得滑過節點時鏡頭跟著跳。
@@ -440,11 +388,6 @@ function fitItemsOf(filter?: (n: SimNode) => boolean): FitItem[] {
       labelW: shouldLabelNode(n) ? labelWidth(n) : 0,
       labelH: LABEL_GAP_PX + LABEL_FONT_PX + 2,
     }))
-  // 三層疊圖的虛線圓框也要框進來，不然圓框被畫布邊緣切掉一截（框整張圖時才算）
-  if (!filter && props.layout === 'layered' && layerTargetsCache) {
-    for (const t of Object.values(layerTargetsCache))
-      items.push({ x: t.cx, y: t.cy, r: t.r, labelW: 0, labelH: 0 })
-  }
   return items
 }
 function fitView(durationMs = 0, filter?: (n: SimNode) => boolean) {
@@ -459,28 +402,6 @@ function fitView(durationMs = 0, filter?: (n: SimNode) => boolean) {
     pad,
     controlsBottomInset(viewW, pad),
     filter ? 2 : 3,
-  )
-  if (!fit) return
-  graph.centerAt(fit.cx, fit.cy, durationMs)
-  graph.zoom(fit.k, durationMs)
-}
-
-// 首頁版本：路線亮起時，把鏡頭移到路線在「視窗內看得到的那一段畫布」裡完整看得到的位置。畫布有
-// 一部分在視窗底邊以下（首頁第一屏的下半被切掉），換一條路線後終點節點可能落在那裡。倍率不超過
-// 整張圖的框景倍率（不需要比整張圖更近），放不下才縮小；水平方向不動，圖維持在畫布中央。視窗只露出
-// 一小截（或畫布整個在視窗外）時不追路線，整張圖維持框景位置（細節見 fitRouteReveal）。
-function revealRoute(durationMs = 0) {
-  if (!graph || !stage.value || !pathNodeIds) return
-  const rect = stage.value.getBoundingClientRect()
-  const fit = fitRouteReveal(
-    fitItemsOf(),
-    fitItemsOf((n) => pathNodeIds?.has(n.id) ?? false),
-    viewW,
-    viewH,
-    Math.max(0, -rect.top),
-    Math.min(viewH, window.innerHeight - rect.top),
-    FIT_PADDING_PX,
-    controlsBottomInset(viewW, FIT_PADDING_PX),
   )
   if (!fit) return
   graph.centerAt(fit.cx, fit.cy, durationMs)
@@ -601,22 +522,12 @@ async function boot() {
   viewW = container.value.clientWidth || viewW
   viewH = container.value.clientHeight || viewH
 
-  const layered = props.layout === 'layered'
-  const targets0 = layerTargets(
-    viewW,
-    viewH,
-    countByType(dto.nodes.map((n) => ({ domainType: n.type }))),
-  )
   simNodes = dto.nodes.map((n) => {
-    // 三層疊圖：從各自那層的中心附近出發；自由排版：打散在畫布範圍內，避免 charge 力在
-    // 完全重疊的起點上互相推擠出不自然的爆開效果（沿用 /graph 頁原本的做法）。
-    const target = targets0[n.type]
-    const start = layered
-      ? { x: target.cx + (Math.random() - 0.5) * 24, y: target.cy + (Math.random() - 0.5) * 24 }
-      : {
-          x: viewW / 2 + (Math.random() - 0.5) * viewW * 0.6,
-          y: viewH / 2 + (Math.random() - 0.5) * viewH * 0.6,
-        }
+    // 起點打散在畫布範圍內，避免 charge 力在完全重疊的起點上互相推擠出不自然的爆開效果
+    const start = {
+      x: viewW / 2 + (Math.random() - 0.5) * viewW * 0.6,
+      y: viewH / 2 + (Math.random() - 0.5) * viewH * 0.6,
+    }
     return {
       id: n.id,
       domainType: n.type,
@@ -640,10 +551,6 @@ async function boot() {
   const derivedLinks: SimLink[] = computeDerivedEdges(simNodes, simLinks)
   indirectCount.value = derivedLinks.length
   const allLinks: SimLink[] = [...simLinks, ...derivedLinks]
-
-  // 三層各自的目標中心點/範圍半徑要先算好，clampAllNodes()／layerBoundaryForce
-  // 才有東西可以夾——依賴 simNodes 已經建立（拿得到各類別實際筆數）。自由排版不需要。
-  if (layered) recomputeLayerTargets()
 
   // hover highlight 的鄰居關係涵蓋真實邊＋推導邊：推導邊本來就是想讓「同類別
   // 但透過中介間接相關」這件事被看見，hover 時理當也要能問到這層關係。
@@ -677,24 +584,6 @@ async function boot() {
     .nodeLabel((n) =>
       lastPointerType === 'touch' ? '' : `${nodeKindLabel(n)} · ${n.label}`,
     )
-    // 三層各自的範圍畫成底圖（節點/邊之前先畫，才不會蓋到前景）：畫一圈該類別
-    // 自己顏色的虛線圓框。原本還有一條貫穿三層中心的黃銅色虛線（「Z 軸」），2026-10-01
-    // 使用者決定拿掉：訪客看不懂、跟 hover 的 accent 撞色。
-    .onRenderFramePre((ctx) => {
-      if (props.layout !== 'layered' || !layerTargetsCache) return
-      for (const type of DEPTH_ORDER) {
-        const target = layerTargetsCache[type]
-        ctx.save()
-        ctx.beginPath()
-        ctx.arc(target.cx, target.cy, target.r, 0, 2 * Math.PI)
-        ctx.setLineDash([3, 4])
-        ctx.lineWidth = 1.3
-        ctx.strokeStyle = withAlpha(typeColor(type), 0.5)
-        ctx.stroke()
-        ctx.setLineDash([])
-        ctx.restore()
-      }
-    })
     .nodeCanvasObjectMode(() => 'replace')
     .nodeCanvasObject((n, ctx) => {
       const x = n.x ?? 0
@@ -833,7 +722,7 @@ async function boot() {
       if (container.value) container.value.style.cursor = n ? 'pointer' : 'default'
       forceRedraw()
     })
-    // 同類弱聚集（見 clusterForce.ts）：兩種排版都有。
+    // 同類弱聚集（見 clusterForce.ts）
     .d3Force(
       'typeCluster',
       typeClusterForce<SimNode>(() => props.clusterStrength),
@@ -849,16 +738,14 @@ async function boot() {
     // 收起遮罩，拖完節點不會被強制拉回置中。
     .onEngineStop(() => {
       if (!settling.value) return
-      clampAllNodes()
       fitView(0, pathFitFilter())
-      if (props.homeMode) revealRoute(0)
       settling.value = false
       if (props.focusNodeId) focusOnNode(props.focusNodeId, 0)
     })
   graph.d3Force('charge')?.strength(-130)
   graph.d3Force('link')?.distance(58)
-  // 跨類別的邊(specs／uses)是「層間對齊力」：力道刻意比同類別邊(強度 1)弱很多，不能蓋掉
-  // layerGravity 想維持的「每層仍是可辨識的一團」。推導邊力道更弱：一項熱門技術可能讓一大群
+  // 跨類別的邊(specs／uses)力道刻意比同類別邊(強度 1)弱很多，不能蓋掉同類弱聚集想維持的
+  // 「每類仍是可辨識的一團」。推導邊力道更弱：一項熱門技術可能讓一大群
   // Implementation 兩兩之間都冒出推導邊，強度太高會讓這群節點糊成一坨。
   graph.d3Force('link')?.strength((l: SimLink) => {
     if (l.derived) return 0.35
@@ -871,29 +758,13 @@ async function boot() {
     .d3Force('center')
     ?.x(viewW / 2)
     .y(viewH / 2)
-  // 三層疊圖（layout='layered'）專屬的力：layerGravity 把每一層的節點溫和拉向自己那層的
-  // 目標中心點；layerBoundary 是超出圓框時的軟修正。'free' 不加，整套排版就拿掉了。
-  // 自由排版的向中心引力：真實資料有完全沒有關係的節點（例如還沒連到任何技術的文章），
-  // 只有 charge 斥力的話它們會一路飄到很遠，框景時整張圖被迫縮小（/graph 頁原本就有這個
-  // 問題）。依畫布長寬比分配 x/y 兩個方向的力道：寬畫布 y 方向拉得緊一點、x 方向鬆一點，
-  // 整張圖的外形比較接近畫布，框景後留白少。三層疊圖有自己的向心力，不用這個。
-  if (!layered) {
-    const aspect = Math.sqrt(viewW / viewH)
-    graph
-      .d3Force('gravityX', forceX<SimNode>(viewW / 2).strength(FREE_GRAVITY / aspect))
-      .d3Force('gravityY', forceY<SimNode>(viewH / 2).strength(FREE_GRAVITY * aspect))
-  }
-  if (layered) {
-    graph
-      .d3Force(
-        'layerGravity',
-        layerGravityForce<SimNode>(() => layerTargetsCache, 0.06),
-      )
-      .d3Force(
-        'layerBoundary',
-        layerBoundaryForce<SimNode>(() => layerTargetsCache, radiusFor),
-      )
-  }
+  // 向中心引力：真實資料有完全沒有關係的節點（例如還沒連到任何技術的文章），
+  // 只有 charge 斥力的話它們會一路飄到很遠，框景時整張圖被迫縮小。依畫布長寬比分配 x/y
+  // 兩個方向的力道：寬畫布 y 方向拉得緊一點、x 方向鬆一點，整張圖的外形比較接近畫布，框景後留白少。
+  const aspect = Math.sqrt(viewW / viewH)
+  graph
+    .d3Force('gravityX', forceX<SimNode>(viewW / 2).strength(FREE_GRAVITY / aspect))
+    .d3Force('gravityY', forceY<SimNode>(viewH / 2).strength(FREE_GRAVITY * aspect))
 
   resizeObserver = new ResizeObserver((entries) => {
     const w = entries[0]?.contentRect.width
@@ -902,8 +773,7 @@ async function boot() {
       viewW = w
       viewH = h
       graph.width(w).height(h)
-      // 世界座標（節點位置、三層圓框）不跟著畫布尺寸改，只重新框景就好——以前會重算
-      // 圓框並把節點夾回去，是因為那時鏡頭不能動。
+      // 世界座標（節點位置）不跟著畫布尺寸改，只重新框景就好
       if (!settling.value) fitView()
     }
   })
@@ -1203,9 +1073,7 @@ watch(
       pathEdgeKeys = new Set(path.edges.map((e) => linkKey(e.source, e.target)))
       // 找到路徑就把鏡頭帶過去，只框路徑上的節點。還沒收斂前交給第一次框景處理。
       if (!settling.value) {
-        // 首頁模式：等這一輪畫面更新完（版面高度可能變，畫布會跟著被推動）再量視窗內看得到的範圍
-        if (props.homeMode) void nextTick(() => revealRoute(400))
-        else fitView(400, (n) => pathNodeIds?.has(n.id) ?? false)
+        fitView(400, (n) => pathNodeIds?.has(n.id) ?? false)
       }
     }
     forceRedraw()
@@ -1228,8 +1096,6 @@ onUnmounted(() => {
     <GraphLegend
       :color-mode="colorMode"
       :show-indirect="showIndirect"
-      :counts="legendCounts"
-      :route-lit="routeLit"
       :has-about="hasAboutLink"
     />
 
@@ -1265,7 +1131,7 @@ onUnmounted(() => {
       @pointerleave="onPointerLeave"
     >
       <span :id="descId" class="sr-only"
-        >按問號鍵看{{ props.homeMode ? '閱讀方式' : '操作說明' }}。加號、減號縮放，方向鍵移動，0
+        >按問號鍵看操作說明。加號、減號縮放，方向鍵移動，0
         全部置中。</span
       >
       <div ref="container" class="w-full h-full" />
@@ -1387,7 +1253,6 @@ onUnmounted(() => {
         class="absolute z-20 right-3 bottom-3"
         :disabled="settling"
         :help-open="helpOpen"
-        :help-label="props.homeMode ? '閱讀方式' : '操作說明'"
         @zoom-in="zoomBy(1.4)"
         @zoom-out="zoomBy(1 / 1.4)"
         @fit="fitView(400)"
@@ -1397,7 +1262,6 @@ onUnmounted(() => {
       <GraphShortcutsHelp
         :open="helpOpen"
         :is-mac="isMac"
-        :reading="props.homeMode ? { layered: props.layout === 'layered' } : null"
         @close="closeHelp"
       />
     </div>

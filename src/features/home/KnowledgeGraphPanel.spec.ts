@@ -507,6 +507,57 @@ describe('首頁網路圖：鍵盤', () => {
     expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('implementation-1')
   })
 
+  describe('點了不相鄰的節點、原本聚焦的節點被拿掉時', () => {
+    const centre = (w: VueWrapper, id: string) => {
+      const c = w.get(`[data-node-id="${id}"] .disc`)
+      return { x: Number(c.attributes('cx')), y: Number(c.attributes('cy')) }
+    }
+    // 瀏覽器把點擊交給 from 的 g（焦點也跟著過去），座標卻貼著 to，所以實際選到的是 to
+    const clickFocused = async (w: VueWrapper, from: string, to: string) => {
+      const fromEl = w.get(`[data-node-id="${from}"]`).element as SVGGElement
+      fromEl.focus()
+      const pos = centre(w, to)
+      fromEl.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: pos.x, clientY: pos.y }))
+      await flushPromises()
+    }
+
+    it('它應該讓焦點留在剛點的節點上，不是掉到 body', async () => {
+      const { wrapper } = await mountPanel(withLayout())
+      // implementation-2 與 documentation-3 不相鄰：選了 documentation-3 之後 implementation-2 會被拿掉
+      await clickFocused(wrapper, 'implementation-2', 'documentation-3')
+
+      expect(wrapper.get('.node.is-selected').attributes('data-node-id')).toBe('documentation-3')
+      expect(wrapper.find('[data-node-id="implementation-2"]').exists()).toBe(false)
+      expect(document.activeElement).not.toBe(document.body)
+      expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('documentation-3')
+    })
+
+    it('它應該在焦點節點還在（相鄰）時不搶焦點', async () => {
+      const { wrapper } = await mountPanel(withLayout())
+      // implementation-1 與 documentation-3 相鄰：選了 documentation-3 之後 implementation-1 還在
+      await clickFocused(wrapper, 'implementation-1', 'documentation-3')
+
+      expect(wrapper.find('[data-node-id="implementation-1"]').exists()).toBe(true)
+      expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('implementation-1')
+    })
+
+    it('它應該在焦點不在圖裡時（取消選取後也一樣）把焦點交給剛點的節點', async () => {
+      const { wrapper } = await mountPanel(withLayout())
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      const pos = centre(wrapper, 'technique-2')
+      const el = wrapper.get('[data-node-id="technique-2"]').element
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: pos.x, clientY: pos.y }))
+      await flushPromises()
+      expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('technique-2')
+
+      // 再點一次取消選取：節點全部回來，焦點還在它身上
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: pos.x, clientY: pos.y }))
+      await flushPromises()
+      expect(wrapper.find('.node.is-selected').exists()).toBe(false)
+      expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('technique-2')
+    })
+  })
+
   it('它應該給每個節點含類別與名稱的無障礙名稱', async () => {
     const { wrapper } = await mountPanel(withLayout())
     expect(wrapper.find('[data-node-id="documentation-4"]').attributes('aria-label')).toBe('官方文件：名稱 documentation-4')

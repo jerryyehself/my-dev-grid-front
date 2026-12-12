@@ -153,6 +153,17 @@ function onNodeClick(ev: MouseEvent, id: string) {
     if (near) id = near.id
   }
   toggle(id)
+  void keepFocusOn(id)
+}
+// 選取會把不相鄰的節點整個拿掉。滑鼠點下去時焦點在「瀏覽器交給的那個節點」，上面改挑了最近的別的節點時，
+// 原本聚焦的節點可能就在被拿掉的那批裡，焦點會掉到 body，鍵盤使用者得從頭 Tab。
+// 更新完之後焦點不在圖裡的節點上，就把焦點交給剛點的節點（點的節點一定還在：選取與取消選取都留著它）
+async function keepFocusOn(id: string) {
+  await nextTick()
+  const el = stage.value
+  const active = document.activeElement
+  if (!el || (active instanceof Element && active !== el && el.contains(active))) return
+  el.querySelector<SVGGElement>(`[data-node-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
 }
 function onNodeKeydown(ev: KeyboardEvent, id: string) {
   switch (ev.key) {
