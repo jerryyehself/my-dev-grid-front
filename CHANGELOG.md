@@ -4,6 +4,27 @@
 
 格式依循 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號依循[語意化版本](https://semver.org/lang/zh-TW/)。前端與後端（[`my-dev-grid`](https://github.com/jerryyehself/my-dev-grid)）各自獨立編版號。`v1.0.0` 是網站正式公開（移除 Cloudflare Access）的那一版，在那之前的內部版本都視為預發行，不逐版列出。
 
+## [1.6.0] - 2026-12-20
+
+首頁網路圖連到圖譜頁的入口、圖譜頁隱藏未公開文件、匯入頁顯示變動原因，以及 CSP 放行 API 新網域。`/graph?focus=` 與匯入頁的變動原因欄位依賴後端，後端先上線再上前端；匯入頁的新欄位在後端上線前不會出現，畫面與現在相同。
+
+### 新增
+
+- 首頁網路圖選中節點後，讀出列新增「在圖譜中看 →」連結，開到 `/graph?focus=<節點 id>`；`/graph` 讀 `focus` 參數，在第一次收斂後固定選取該節點、置中並放大。同一個值只套用一次，id 不存在或 3D 檢視時照一般全圖開啟（#320, #321）。
+- 匯入頁「來源有更新」「站上也改過」的列顯示這次更新會改什麼：變動原因（標題、日期、內文等）、段落數量與改過的段落標題；資料來自後端匯入清單新增的 `change_reason`、`paragraph_summary`（#325）。
+
+### 變更
+
+- `/graph` 不再顯示未公開的文件節點與連到它們的邊，2D、3D 與路徑搜尋起訖清單都套用（#322）。
+- CSP 的 `connect-src` 新增 `https://api.jerrylib.com`，原本的 API 網址保留，切換期間兩個都能連（#327）。
+- 移除首頁改版後沒有呼叫者的 canvas 首頁程式；`/graph` 行為與外觀不變（#324）。
+- CI：`actions/setup-node` 升到 7.2.0（#326）。
+
+### 修正
+
+- 文章詳情換文章時，較早發出、較晚回來的請求不再蓋掉目前這篇；圖譜頁路徑查詢與 3D 載入失敗改顯示固定文案，原始錯誤訊息只進 console（#323）。
+- 首頁網路圖鍵盤聚焦節點後用滑鼠點別的節點，焦點不再掉到 `body`（#324）。
+
 ## [1.5.0] - 2026-12-08
 
 首頁改成同心圓知識網路圖加「行為模式」區塊、錯誤與例外狀態頁統一改版，以及登入流程的安全加強。首頁網路圖的座標由後端提供（`GET /api/graph` 的 `x`、`y`、`layout`），後端先上線再上前端。
@@ -249,6 +270,7 @@ About
 - 系統設定為「減少動態」時，動畫與轉場會停用（#57）。
 - 登入結果提示以 `aria-live` 通知輔助科技；圖譜檢視切換有文字標籤；在圖譜詳情卡內點選節點後，鍵盤焦點會移到新標題（#116, #119）。
 
+[1.6.0]: https://github.com/jerryyehself/my-dev-grid-front/releases/tag/v1.6.0
 [1.5.0]: https://github.com/jerryyehself/my-dev-grid-front/releases/tag/v1.5.0
 [1.4.0]: https://github.com/jerryyehself/my-dev-grid-front/releases/tag/v1.4.0
 [1.3.0]: https://github.com/jerryyehself/my-dev-grid-front/releases/tag/v1.3.0
