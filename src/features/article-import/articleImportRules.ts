@@ -10,11 +10,14 @@ import {
 } from '@/api/client'
 import {
   MAX_IMPORT_ITEMS,
+  type ChangeReason,
+  type ChangedFrontMatterField,
   type ImportAction,
   type ImportRequest,
   type ImportRequestItem,
   type SourceItem,
   type SourceListing,
+  type ParagraphSummary,
   type SourceStatus,
 } from './articleImportApi'
 
@@ -48,6 +51,39 @@ export const ACTION_LABEL: Record<ImportAction | 'none', string> = {
   create: '新增為草稿',
   update: '更新',
   link: '連結既有文章',
+}
+
+export const FRONT_MATTER_FIELD_LABEL: Record<ChangedFrontMatterField, string> = {
+  title: '標題',
+  creation_date: '日期',
+  about_techniques: '談到的技術',
+  about_projects: '談到的專案',
+}
+
+/**
+ * changed、conflict 的列：這次更新跟站上哪裡不同，例如「標題、內文」。
+ * 欄位與內文都沒有差異時，後端的意思是差異只在匯入不會用到的地方（拿掉或調換 about_* 的名稱），照實說。
+ */
+export function describeChangeReason(reason: ChangeReason): string {
+  const parts = reason.front_matter_fields.map((field) => FRONT_MATTER_FIELD_LABEL[field])
+  if (reason.body_changed) parts.push('內文')
+  if (parts.length === 0) return '標題、日期與內文都沒有差異，只有匯入不會用到的地方不同。'
+  return `變動：${parts.join('、')}`
+}
+
+/**
+ * 段落數量，例如「改 2、新增 1、只補 ID 9」；是 0 的省略。四個都是 0 時回 null（沒有段落可說，
+ * 例如只有 about_* 變動），畫面就不顯示這一行。
+ */
+export function describeParagraphCounts(summary: ParagraphSummary): string | null {
+  const counts: [string, number][] = [
+    ['改', summary.changed],
+    ['新增', summary.added],
+    ['移除', summary.removed],
+    ['只補 ID', summary.id_only_changed],
+  ]
+  const parts = counts.filter(([, count]) => count > 0).map(([label, count]) => `${label} ${count}`)
+  return parts.length ? `段落：${parts.join('、')}` : null
 }
 
 /** 這個狀態可以選的動作（不含「不處理」）。對應後端 write() 的狀態檢查。 */

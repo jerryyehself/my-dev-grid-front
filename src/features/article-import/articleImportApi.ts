@@ -22,6 +22,28 @@ export interface SourceWarning {
   line: number | null
 }
 
+/** 匯入會動到的 front matter 欄位（後端 ArticleChangeSummary::reason）。 */
+export type ChangedFrontMatterField = 'title' | 'creation_date' | 'about_techniques' | 'about_projects'
+
+/** 這次更新跟站上哪裡不同；只有 changed、conflict 的項目有，其他狀態是 null。 */
+export interface ChangeReason {
+  front_matter_fields: ChangedFrontMatterField[]
+  body_changed: boolean
+}
+
+/**
+ * 內文切成段落後跟站上現有段落的比較，四個數量互不重疊；只有 changed、conflict 的項目有，
+ * 站上這篇還沒有段落資料時也是 null。changed_titles 最多 20 個，導言記為「導言」。
+ */
+export interface ParagraphSummary {
+  changed: number
+  added: number
+  removed: number
+  /** 站上的段落沒有 ID、新版補上 ID，標題與內容不變。 */
+  id_only_changed: number
+  changed_titles: string[]
+}
+
 export interface SourceItem {
   /** 原稿 front matter 的 slug。invalid 的檔案可能沒有。 */
   key: string | null
@@ -39,6 +61,8 @@ export interface SourceItem {
   reason: string | null
   reason_message: string | null
   warnings: SourceWarning[]
+  change_reason: ChangeReason | null
+  paragraph_summary: ParagraphSummary | null
 }
 
 export interface SourceListing {

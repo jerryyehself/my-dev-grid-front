@@ -63,6 +63,7 @@ const router = () =>
       { path: '/', component: { template: '<div />' } },
       { path: '/articles/:id', name: 'article-detail', component: { template: '<div />' } },
       { path: '/projects', component: { template: '<div />' } },
+      { path: '/graph', name: 'graph', component: { template: '<div />' } },
     ],
   })
 
@@ -260,7 +261,58 @@ describe('首頁網路圖：點節點', () => {
     await click(wrapper, 'implementation-1')
     await click(wrapper, 'technique-2')
     expect(readout(wrapper)).toContain('技術 · 名稱 technique-2')
-    expect(wrapper.find('p[aria-live] a').exists()).toBe(false)
+    // 技術節點站上沒有自己的頁面，讀出列只有「在圖譜中看 →」這一個連結
+    const links = wrapper.findAll('p[aria-live] a')
+    expect(links.map((l) => l.text())).toEqual(['在圖譜中看 →'])
+  })
+
+  describe('「在圖譜中看」', () => {
+    const graphLink = (w: VueWrapper) => w.find('[data-test="readout-graph-link"]')
+
+    it('它應該沒選節點時不出現', async () => {
+      const { wrapper } = await mountPanel(withLayout())
+      expect(graphLink(wrapper).exists()).toBe(false)
+    })
+
+    it.each([
+      ['技術', 'technique-2', []],
+      ['文章', 'documentation-3', ['閱讀這篇文章 →']],
+      ['官方文件', 'documentation-4', ['前往原始網站 ↗']],
+      ['實作', 'implementation-1', ['看這個實作 →']],
+    ])('它應該在選到%s（%s）時指向 /graph?focus=<id>，並保留原本的連結', async (kindName, id, existing) => {
+      const { wrapper } = await mountPanel(withLayout())
+      await click(wrapper, id)
+
+      expect(graphLink(wrapper).text(), kindName).toBe('在圖譜中看 →')
+      expect(graphLink(wrapper).attributes('href')).toBe(`/graph?focus=${id}`)
+      expect(wrapper.findAll('p[aria-live] a').map((l) => l.text())).toEqual([...existing, '在圖譜中看 →'])
+    })
+
+    it('它應該點下去以後真的導到 /graph?focus=<id>', async () => {
+      const { wrapper, router: r } = await mountPanel(withLayout())
+      await r.push('/')
+      await click(wrapper, 'technique-1')
+      await graphLink(wrapper).trigger('click')
+      await flushPromises()
+
+      expect(r.currentRoute.value.path).toBe('/graph')
+      expect(r.currentRoute.value.query).toEqual({ focus: 'technique-1' })
+    })
+
+    it('它應該只靠鍵盤就走得到：Enter 選節點，Tab 停的下一個是連結（節點只有一個 Tab 停靠點）', async () => {
+      const { wrapper } = await mountPanel(withLayout())
+      await wrapper.find('[data-node-id="technique-1"]').trigger('keydown', { key: 'Enter' })
+
+      expect(wrapper.find('.node.is-selected').attributes('data-node-id')).toBe('technique-1')
+      // 圖裡的節點只有一個 tabindex=0，其餘 -1；讀出列的連結是原生 <a>，沒有 tabindex 就在 Tab 順序裡
+      const tabbable = wrapper.findAll('[tabindex="0"]')
+      expect(tabbable.length).toBeLessThanOrEqual(1)
+      expect(graphLink(wrapper).attributes('tabindex')).toBeUndefined()
+      expect(graphLink(wrapper).element.tagName).toBe('A')
+      // 連結在圖的 DOM 順序之後
+      const all = Array.from(wrapper.element.querySelectorAll('[data-node-id], [data-test="readout-graph-link"]'))
+      expect(all[all.length - 1]).toBe(graphLink(wrapper).element)
+    })
   })
 
   it('它應該再點同一個節點、點空白處、按 Esc 都回到完整的圖', async () => {
@@ -453,6 +505,63 @@ describe('首頁網路圖：鍵盤', () => {
     await wrapper.find('[data-node-id="documentation-3"]').trigger('keydown', { key: 'ArrowRight' })
     await flushPromises()
     expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('implementation-1')
+  })
+
+  describe('點了不相鄰的節點、原本聚焦的節點被拿掉時', () => {
+    const centre = (w: VueWrapper, id: string) => {
+      const c = w.get(`[data-node-id="${id}"] .disc`)
+      return { x: Number(c.attributes('cx')), y: Number(c.attributes('cy')) }
+    }
+    // 瀏覽器把點擊交給 from 的 g（焦點也跟著過去），座標卻貼著 to，所以實際選到的是 to
+    const clickFocused = async (w: VueWrapper, from: string, to: string) => {
+      const fromEl = w.get(`[data-node-id="${from}"]`).element as SVGGElement
+      fromEl.focus()
+      const pos = centre(w, to)
+      fromEl.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: pos.x, clientY: pos.y }))
+      await flushPromises()
+    }
+
+    it('它應該讓焦點留在剛點的節點上，不是掉到 body', async () => {
+      const { wrapper } = await mountPanel(withLayout())
+      // implementation-2 與 documentation-3 不相鄰：選了 documentation-3 之後 implementation-2 會被拿掉
+      await clickFocused(wrapper, 'implementation-2', 'documentation-3')
+
+      expect(wrapper.get('.node.is-selected').attributes('data-node-id')).toBe('documentation-3')
+      expect(wrapper.find('[data-node-id="implementation-2"]').exists()).toBe(false)
+      expect(document.activeElement).not.toBe(document.body)
+      expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('documentation-3')
+    })
+
+    it('它應該在焦點節點還在（相鄰）時不搶焦點', async () => {
+      const { wrapper } = await mountPanel(withLayout())
+      // implementation-1 與 documentation-3 相鄰：選了 documentation-3 之後 implementation-1 還在
+      await clickFocused(wrapper, 'implementation-1', 'documentation-3')
+
+      expect(wrapper.find('[data-node-id="implementation-1"]').exists()).toBe(true)
+      expect((document.activeElement as HTMLElement).getAttribute('data-node-id')).toBe('implementation-1')
+    })
+
+    it('它應該在焦點不在圖裡時（觸控、點圖外的東西後）不動焦點，取消選取後也不留下聚焦高亮', async () => {
+      const outside = document.createElement('button')
+      document.body.append(outside)
+      const { wrapper } = await mountPanel(withLayout())
+      outside.focus()
+      const pos = centre(wrapper, 'technique-2')
+      const el = wrapper.get('[data-node-id="technique-2"]').element
+      const click = async () => {
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: pos.x, clientY: pos.y }))
+        await flushPromises()
+      }
+      await click()
+      expect(wrapper.get('.node.is-selected').attributes('data-node-id')).toBe('technique-2')
+      expect(document.activeElement).toBe(outside)
+
+      // 再點一次取消選取：節點全部回來，焦點還在原處（沒有節點被塞進聚焦狀態）
+      await click()
+      expect(wrapper.find('.node.is-selected').exists()).toBe(false)
+      expect(document.activeElement).toBe(outside)
+      outside.remove()
+    })
   })
 
   it('它應該給每個節點含類別與名稱的無障礙名稱', async () => {

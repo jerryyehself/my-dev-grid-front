@@ -304,6 +304,89 @@ describe('ArticleDetailView', () => {
     })
   })
 
+  // 元件在文章之間重用：較早發出、較晚回來的請求不能蓋掉目前這篇
+  describe('請求重疊（換文章、重試）', () => {
+    function deferred<T>() {
+      let resolve!: (v: T) => void
+      let reject!: (e: unknown) => void
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+
+    async function mountAndSwitch(from: number, to: number) {
+      const a = deferred<{ article: ArticleDto; loadError: string | null }>()
+      const b = deferred<{ article: ArticleDto; loadError: string | null }>()
+      fetchArticleOrDemo.mockImplementation((id: number) => (id === from ? a.promise : b.promise))
+      const wrapper = await mountAt(from) // 第一次請求還沒回來
+      await wrapper.vm.$router.push(`/articles/${to}`)
+      await flushPromises()
+      return { wrapper, a, b }
+    }
+
+    it('它應該在新文章先回來、舊文章晚到時，維持顯示新文章', async () => {
+      const { wrapper, a, b } = await mountAndSwitch(1, 2)
+
+      b.resolve({ article: LIST[1]!, loadError: null })
+      await flushPromises()
+      expect(wrapper.find('h1').text()).toBe('B 新文')
+
+      a.resolve({ article: LIST[0]!, loadError: null })
+      await flushPromises()
+      expect(wrapper.find('h1').text()).toBe('B 新文')
+    })
+
+    it('它應該在新文章先回來、舊請求晚到的失敗，不蓋掉新文章也不跳出載入失敗', async () => {
+      const { wrapper, a, b } = await mountAndSwitch(1, 2)
+
+      b.resolve({ article: LIST[1]!, loadError: null })
+      await flushPromises()
+      a.reject(new ApiHttpError(500, '/documentations/1'))
+      await flushPromises()
+
+      expect(wrapper.find('h1').text()).toBe('B 新文')
+      expect(wrapper.text()).not.toContain('暫時載不到')
+    })
+
+    it('它應該在新文章先失敗、舊文章晚到時，不讓舊文章蓋掉新文章的失敗畫面', async () => {
+      const { wrapper, a, b } = await mountAndSwitch(1, 2)
+
+      b.reject(new ApiHttpError(500, '/documentations/2'))
+      await flushPromises()
+      a.resolve({ article: LIST[0]!, loadError: null })
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('這篇文章暫時載不到')
+      expect(wrapper.find('h1').exists()).toBe(false)
+    })
+
+    it('它應該在舊文章先回來時照樣不顯示（已經換到別篇）', async () => {
+      const { wrapper, a, b } = await mountAndSwitch(1, 2)
+
+      a.resolve({ article: LIST[0]!, loadError: null })
+      await flushPromises()
+      expect(wrapper.find('h1').exists()).toBe(false)
+
+      b.resolve({ article: LIST[1]!, loadError: null })
+      await flushPromises()
+      expect(wrapper.find('h1').text()).toBe('B 新文')
+    })
+
+    it('它應該在舊文章晚到的 404 時，不把新文章換成找不到', async () => {
+      const { wrapper, a, b } = await mountAndSwitch(1, 2)
+
+      b.resolve({ article: LIST[1]!, loadError: null })
+      await flushPromises()
+      a.reject(new ApiHttpError(404, '/documentations/1'))
+      await flushPromises()
+
+      expect(wrapper.find('h1').text()).toBe('B 新文')
+      expect(wrapper.text()).not.toContain('找不到這篇文章')
+    })
+  })
+
   it('它應該只在內文顯示第一段一次，標題下面不再重複', async () => {
     const body = '這是第一段摘要。\n\n## 小節\n\n後面的內容'
     fetchArticleOrDemo.mockResolvedValue({ article: { ...LIST[2], body }, loadError: null })

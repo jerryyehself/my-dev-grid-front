@@ -4,9 +4,13 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import ArticleImportView from './ArticleImportView.vue'
 import { ApiHttpError, ApiRequestError, ApiValidationError } from '@/api/client'
 import { fetchArticles, type ArticleDto } from '@/api/articles'
-import { fetchArticleSources, importArticleSources } from './articleImportApi'
+import { fetchArticleSources, importArticleSources, type SourceItem } from './articleImportApi'
 import {
+  ABOUT_ONLY_PARAGRAPHS,
+  ABOUT_ONLY_REASON,
   ALL_ITEMS,
+  ID_ONLY_PARAGRAPHS,
+  ID_ONLY_REASON,
   CHANGED_ITEM,
   COMMIT,
   CONFLICT_ITEM,
@@ -17,6 +21,7 @@ import {
   SITE_VERSION,
   WARNING_ITEM,
   listingOf,
+  sourceItem,
 } from './articleImportFixtures'
 
 vi.mock('@/api/articles', async (original) => ({
@@ -178,6 +183,114 @@ describe('ArticleImportView 清單', () => {
     for (const title of ['沒變的筆記', '來源已移除的筆記', '站上刪掉的筆記']) {
       expect(row(w, title).findAll('button'), title).toHaveLength(0)
     }
+  })
+})
+
+describe('ArticleImportView 變動原因與段落摘要', () => {
+  const noParagraphs = { changed: 0, added: 0, removed: 0, id_only_changed: 0, changed_titles: [] }
+  const changedRow = (title: string, overrides: Partial<SourceItem>) =>
+    sourceItem({ status: 'changed', key: title, path: `notes/${title}.md`, title, documentation_id: 12, published: true, ...overrides })
+
+  it('它應該對只改 front matter 的列顯示欄位名稱，沒有段落數量與標題', async () => {
+    const w = await mountView([
+      changedRow('about-only', { change_reason: ABOUT_ONLY_REASON, paragraph_summary: ABOUT_ONLY_PARAGRAPHS }),
+    ])
+    const r = row(w, 'about-only')
+    expect(r.get('[data-test="change-reason"]').text()).toBe('變動：談到的技術')
+    expect(r.find('[data-test="paragraph-counts"]').exists()).toBe(false)
+    expect(r.find('[data-test="changed-titles"]').exists()).toBe(false)
+  })
+
+  it('它應該對只補段落 ID 的列（PR #8 的文章）顯示內文有變與「只補 ID 9」，沒有標題清單', async () => {
+    const w = await mountView([
+      changedRow('id-only', { change_reason: ID_ONLY_REASON, paragraph_summary: ID_ONLY_PARAGRAPHS }),
+    ])
+    const r = row(w, 'id-only')
+    expect(r.get('[data-test="change-reason"]').text()).toBe('變動：內文')
+    expect(r.get('[data-test="paragraph-counts"]').text()).toBe('段落：只補 ID 9')
+    expect(r.find('[data-test="changed-titles"]').exists()).toBe(false)
+  })
+
+  it('它應該對內文有變的列顯示 front matter 欄位、段落數量與改過的段落標題（導言照後端寫法）', async () => {
+    const w = await mountView([
+      changedRow('body-changed', {
+        status: 'conflict',
+        site_version: SITE_VERSION,
+        change_reason: { front_matter_fields: ['title', 'creation_date'], body_changed: true },
+        paragraph_summary: { ...noParagraphs, changed: 2, added: 1, changed_titles: ['導言', '安裝步驟'] },
+      }),
+    ])
+    const r = row(w, 'body-changed')
+    expect(r.get('[data-test="change-reason"]').text()).toBe('變動：標題、日期、內文')
+    expect(r.get('[data-test="paragraph-counts"]').text()).toBe('段落：改 2、新增 1')
+    const titles = r.get('[data-test="changed-titles"]').findAll('li').map((li) => li.text())
+    expect(titles).toEqual(['改過：導言', '改過：安裝步驟'])
+  })
+
+  it('它應該對段落有新增與移除的列顯示兩個數量，沒有標題清單', async () => {
+    const w = await mountView([
+      changedRow('added-removed', {
+        change_reason: { front_matter_fields: [], body_changed: true },
+        paragraph_summary: { ...noParagraphs, added: 3, removed: 1 },
+      }),
+    ])
+    const r = row(w, 'added-removed')
+    expect(r.get('[data-test="paragraph-counts"]').text()).toBe('段落：新增 3、移除 1')
+    expect(r.find('[data-test="changed-titles"]').exists()).toBe(false)
+  })
+
+  it('它應該在改過的段落比列出的標題多時，補一句還有幾段沒列', async () => {
+    const titles = Array.from(Array(20).keys(), (i) => `段落 ${i + 1}`)
+    const w = await mountView([
+      changedRow('many', {
+        change_reason: { front_matter_fields: [], body_changed: true },
+        paragraph_summary: { ...noParagraphs, changed: 23, changed_titles: titles },
+      }),
+    ])
+    const items = row(w, 'many').get('[data-test="changed-titles"]').findAll('li')
+    expect(items).toHaveLength(21)
+    expect(items[20]!.text()).toBe('另有 3 段沒有列出')
+  })
+
+  it('它應該在 paragraph_summary 是 null（站上還沒有段落資料）時只顯示變動原因', async () => {
+    const w = await mountView([
+      changedRow('no-paragraphs', {
+        change_reason: { front_matter_fields: ['title'], body_changed: true },
+        paragraph_summary: null,
+      }),
+    ])
+    const r = row(w, 'no-paragraphs')
+    expect(r.get('[data-test="change-reason"]').text()).toBe('變動：標題、內文')
+    expect(r.find('[data-test="paragraph-counts"]').exists()).toBe(false)
+    expect(r.find('[data-test="changed-titles"]').exists()).toBe(false)
+  })
+
+  it('它應該在兩個欄位都是 null 時不顯示任何多的內容', async () => {
+    const w = await mountView([changedRow('no-summary', { change_reason: null, paragraph_summary: null })])
+    expect(row(w, 'no-summary').find('[data-test="change-summary"]').exists()).toBe(false)
+  })
+
+  it('它應該在欄位與內文都沒有差異時，說明差異只在匯入不會用到的地方', async () => {
+    const w = await mountView([
+      changedRow('nothing', { change_reason: { front_matter_fields: [], body_changed: false }, paragraph_summary: ABOUT_ONLY_PARAGRAPHS }),
+    ])
+    const r = row(w, 'nothing')
+    expect(r.get('[data-test="change-reason"]').text()).toBe('標題、日期與內文都沒有差異，只有匯入不會用到的地方不同。')
+    expect(r.find('[data-test="paragraph-counts"]').exists()).toBe(false)
+  })
+
+  it('它應該只在 changed、conflict 的列顯示；其他狀態就算帶了值也不顯示', async () => {
+    const w = await mountView(ALL_ITEMS)
+    await showAll(w)
+    expect(w.findAll('[data-test="change-summary"]')).toHaveLength(0)
+
+    const stray = { change_reason: ID_ONLY_REASON, paragraph_summary: { ...noParagraphs, changed: 1, changed_titles: ['導言'] } }
+    const statuses = ['new', 'unchanged', 'removed', 'site_deleted', 'possible_match', 'invalid'] as const
+    const strayRows = statuses.map((status) => sourceItem({ status, key: `s-${status}`, path: `notes/${status}.md`, title: `stray-${status}`, ...stray }))
+    const w2 = await mountView(strayRows)
+    await showAll(w2)
+    expect(w2.findAll('li[data-status]')).toHaveLength(statuses.length)
+    expect(w2.findAll('[data-test="change-summary"]')).toHaveLength(0)
   })
 })
 

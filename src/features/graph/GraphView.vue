@@ -14,6 +14,7 @@ import GraphPathDiagram from './GraphPathDiagram.vue'
 import type { GraphPocSelection } from './graphPocData'
 import { fetchGraphOrDemo, type GraphDto, type GraphPathDto } from '@/api/graph'
 import { LOADING_GRAPH_TEXT } from '@/copy/common'
+import { hideUnpublishedNodes } from './graphVisibility'
 
 const route = useRoute()
 const mode = ref<'2d' | '3d'>(route.query.mode === '3d' ? '3d' : '2d')
@@ -28,19 +29,17 @@ const MODES = [
 // 自己那次 fetch 的結果即可，不用互相同步。
 const loadError = ref<string | null>(null)
 
-// 2D 是跟首頁共用的 KnowledgeGraphCanvas（D-87），資料由頁面取（跟首頁一樣走
-// fetchGraphOrDemo，失敗時退回示範資料並顯示 loadError）。3D 照舊自己取。
-// /graph 2D 用自由排版（D-87 比較過）：拿真實 60 節點資料比，三層疊圖把文件框在左上的圓裡，
-// 「PHP 官方文件」「TypeScript 官方文件」離它們說明的技術隔了大半張圖、拉出橫跨整張圖的長線；
-// 自由排版裡每份官方文件就貼在它的技術旁邊，thesis 這類自成一群的專案也看得出來。這頁是拿來
-// 追關係、查路徑的，排版要先讓「誰連到誰」好讀。首頁維持三層疊圖。
-const GRAPH_LAYOUT = 'free' as const
+// 2D 是 KnowledgeGraphCanvas（D-87），資料由頁面取（走 fetchGraphOrDemo，失敗時退回示範資料
+// 並顯示 loadError）。3D 照舊自己取。
+// 2D 用自由排版（D-87 比較過）：這頁是拿來追關係、查路徑的，排版要先讓「誰連到誰」好讀，
+// 每份官方文件貼在它說明的技術旁邊，自成一群的專案也看得出來。
 const graphData = shallowRef<GraphDto | null>(null)
 const graphDataError = ref<string | null>(null)
 onMounted(async () => {
   const { dto, loadError: error } = await fetchGraphOrDemo()
   graphDataError.value = error
-  graphData.value = dto
+  // 未公開的文件節點與它們的邊先拿掉（開關見 graphVisibility.ts）；focus、詳情卡索引、畫布都吃這份
+  graphData.value = hideUnpublishedNodes(dto)
 })
 watch([mode, graphDataError], () => {
   if (mode.value === '2d') loadError.value = graphDataError.value
@@ -58,6 +57,44 @@ const detailIndex = computed(() =>
 // 2D 畫布顯示設定裡的「間接關聯」開關：打開時詳情卡才列節點的間接關聯。3D 沒有間接關聯
 const showIndirect = ref(false)
 const canvas = ref<InstanceType<typeof KnowledgeGraphCanvas>>()
+
+// /graph?focus=<節點 id>（例如首頁讀出列的「在圖譜中看」）：2D 畫布選取並置中放大那個節點，詳情卡跟著換，
+// 等於讀者在這頁自己點了它。id 不在資料裡（打錯、已下架、舊連結）、focus 不是單一字串、或在 3D 檢視，
+// 一律當沒有這個參數，頁面照常打開、不報錯。
+// 同一個 focus 值只套用一次：套用過、讀者又切去 3D，切回 2D 時不再把詳情卡跟鏡頭拉回那個節點
+// （讀者中間可能已經點了別的）。只有網址上的 focus 值本身換了才會重新套用。
+const consumedFocus = ref<string | null>(null)
+let appliedFocus: string | null = null
+const focusTarget = computed(() => {
+  const f = route.query.focus
+  if (mode.value !== '2d' || typeof f !== 'string' || !f || f === consumedFocus.value) return null
+  return graphData.value?.nodes.some((n) => n.id === f) ? f : null
+})
+// 離開 2D 時，已經套用過的 focus 記成用掉了；畫布換成 3D 再掛回來時 :focus-node-id 就是 null，不會重新聚焦
+watch(mode, (m) => {
+  if (m !== '2d' && appliedFocus) consumedFocus.value = appliedFocus
+})
+watch(
+  () => route.query.focus,
+  () => {
+    consumedFocus.value = null
+    appliedFocus = null
+  },
+)
+// 由 focus 帶出來的選取不把詳情卡捲進畫面：讀者是衝著圖來的，圖要留在眼前
+let skipDetailScroll = false
+watch(
+  [focusTarget, detailIndex],
+  ([id, index]) => {
+    if (!id || !index) return
+    const next = nodeSelectionOf(index, id)
+    if (!next) return
+    skipDetailScroll = true
+    appliedFocus = id
+    selected.value = next
+  },
+  { immediate: true },
+)
 
 // 詳情卡裡按了某個節點名稱：卡片換成那個節點；2D 畫布也跟著固定選取它、鏡頭移過去
 function selectNodeFromCard(id: string) {
@@ -79,6 +116,10 @@ function closeDetail() {
 const detailCard = ref<HTMLElement>()
 watch(selected, async (sel) => {
   if (!sel) return
+  if (skipDetailScroll) {
+    skipDetailScroll = false
+    return
+  }
   await nextTick()
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   detailCard.value?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' })
@@ -97,8 +138,7 @@ const pathResult = ref<GraphPathDto | null>(null)
 
     <GraphPathSearch @result="pathResult = $event" />
 
-    <!-- 2D：跟首頁同一個畫布元件（D-87），差別只在 props：高度、詳情改用下面的卡片、路徑高亮。
-         排版：首頁的三層疊圖或自由排版，見 layout 的說明與 D-87 報告的比較截圖 -->
+    <!-- 2D：畫布元件的 props 決定高度、詳情改用下面的卡片、路徑高亮（D-87） -->
     <template v-if="mode === '2d'">
       <BaseLoadingBlock v-if="!graphData" height="520px">{{ LOADING_GRAPH_TEXT }}</BaseLoadingBlock>
       <KnowledgeGraphCanvas
@@ -106,11 +146,11 @@ const pathResult = ref<GraphPathDto | null>(null)
         ref="canvas"
         v-model:show-indirect="showIndirect"
         :data="graphData"
-        :layout="GRAPH_LAYOUT"
         :height="520"
         details="emit"
         label="知識圖譜"
         :highlight-path="pathResult"
+        :focus-node-id="focusTarget"
         @select="selected = $event"
       />
     </template>
@@ -122,7 +162,7 @@ const pathResult = ref<GraphPathDto | null>(null)
          好才會真的查詢，pathResult 是 null 代表還沒查，這裡不用顯示任何東西。 -->
     <GraphPathDiagram v-if="pathResult" :path="pathResult" />
 
-    <!-- 3D 的圖例與操作說明。2D 的圖例、操作說明在共用畫布元件裡（D-87），這裡不重複 -->
+    <!-- 3D 的圖例與操作說明。2D 的圖例、操作說明在畫布元件裡（D-87），這裡不重複 -->
     <div
       v-if="mode === '3d'"
       class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-(length:--type-label-size) text-(--text-ink-muted)"

@@ -13,6 +13,8 @@ import {
   STATUS_LABEL,
   STATUS_TONE,
   allowedActions,
+  describeChangeReason,
+  describeParagraphCounts,
   overwritesPublished,
   type RowChoice,
 } from './articleImportRules'
@@ -72,6 +74,22 @@ const needsRefresh = computed(() => props.refreshOnly === true && action.value =
 
 const displayTitle = computed(() => props.item.title ?? props.item.key ?? props.item.path)
 const isConflict = computed(() => props.item.status === 'conflict')
+// 變動原因與段落摘要只有 changed、conflict 才有；後端對其他狀態一律是 null，這裡再比對一次狀態，
+// 免得哪天別的狀態帶了值就跑出一行不屬於它的說明。段落摘要是 null（站上還沒有段落資料）就不顯示段落那一行。
+const showsChange = computed(() => props.item.status === 'changed' || props.item.status === 'conflict')
+const changeReasonText = computed(() =>
+  showsChange.value && props.item.change_reason ? describeChangeReason(props.item.change_reason) : null,
+)
+const paragraphCountsText = computed(() =>
+  showsChange.value && props.item.paragraph_summary ? describeParagraphCounts(props.item.paragraph_summary) : null,
+)
+const changedTitles = computed(() => (showsChange.value ? (props.item.paragraph_summary?.changed_titles ?? []) : []))
+// 標題最多 20 個；段落改得更多時，補一句還有幾段沒列
+const hiddenTitleCount = computed(() =>
+  showsChange.value && props.item.paragraph_summary
+    ? Math.max(0, props.item.paragraph_summary.changed - changedTitles.value.length)
+    : 0,
+)
 const badgeClass = computed(
   () =>
     ({
@@ -165,6 +183,28 @@ const badgeClass = computed(
     <p v-if="action === 'link'" class="m-0 text-(length:--type-label-size) text-(--text-ink-muted)">
       只把來源記到這篇文章上，標題與內文維持站上的版本。
     </p>
+
+    <!-- 這次更新會改什麼：只顯示欄位名稱、段落數量與改過的段落標題，不顯示內文 -->
+    <div v-if="changeReasonText || paragraphCountsText" class="flex flex-col gap-1" data-test="change-summary">
+      <p v-if="changeReasonText" class="m-0 text-(length:--type-label-size) text-(--text-ink-body)" data-test="change-reason">
+        {{ changeReasonText }}
+      </p>
+      <p v-if="paragraphCountsText" class="m-0 text-(length:--type-label-size) text-(--text-ink-body)" data-test="paragraph-counts">
+        {{ paragraphCountsText }}
+      </p>
+      <ul v-if="changedTitles.length" class="m-0 p-0 list-none flex flex-col gap-0.5" data-test="changed-titles">
+        <li
+          v-for="(title, index) in changedTitles"
+          :key="index"
+          class="text-(length:--type-label-size) text-(--text-ink-muted) break-words"
+        >
+          改過：{{ title }}
+        </li>
+        <li v-if="hiddenTitleCount" class="text-(length:--type-label-size) text-(--text-ink-muted)">
+          另有 {{ hiddenTitleCount }} 段沒有列出
+        </li>
+      </ul>
+    </div>
 
     <!-- 發布前要人工確認的內容：只提醒不阻擋，也不顯示比對到的文字 -->
     <div v-if="item.warnings.length" class="flex flex-col gap-1" data-test="warnings">

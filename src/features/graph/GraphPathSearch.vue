@@ -91,7 +91,9 @@ watch([startSelected, endSelected], async ([start, end]) => {
     const path = await fetchGraphPath(start.id, end.id)
     emit('result', path)
   } catch (e) {
-    searchError.value = e instanceof Error ? e.message : '查詢路徑失敗'
+    // 固定文案，不顯示 e.message：它是給開發者讀的句子（含 API 路徑、英文錯誤）
+    console.warn('[graph] 查詢路徑失敗', e)
+    searchError.value = '查詢路徑失敗'
     emit('result', null)
   } finally {
     searching.value = false
@@ -103,7 +105,8 @@ onMounted(async () => {
     const { nodes: n } = await fetchGraphPocData()
     nodes.value = n
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : '載入節點清單失敗'
+    console.warn('[graph] 載入節點清單失敗', e)
+    loadError.value = '載入節點清單失敗'
   }
 })
 </script>

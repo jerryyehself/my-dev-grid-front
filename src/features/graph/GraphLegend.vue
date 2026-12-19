@@ -7,10 +7,6 @@ import { VIRIDIS_STOPS } from './colorScale'
 defineProps<{
   colorMode: 'type' | 'overlay'
   showIndirect: boolean
-  /** 首頁：各類數量與直接關係條數；沒給（/graph）就不印數字 */
-  counts?: { documentation: number; technique: number; implementation: number; edges: number } | null
-  /** 首頁：有路線亮起時多一項「目前路線」 */
-  routeLit?: boolean
   /** 圖上有「關於」連線才列「關於」這一項 */
   hasAbout?: boolean
 }>()
@@ -20,7 +16,7 @@ const gradient = `linear-gradient(to right, ${VIRIDIS_STOPS.join(', ')})`
 <template>
   <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-(length:--type-label-size) text-(--text-ink-muted)">
     <template v-if="colorMode === 'type'">
-      <GraphLegendDots :counts="counts" />
+      <GraphLegendDots />
     </template>
     <template v-else>
       <span class="flex items-center gap-2">
@@ -34,9 +30,7 @@ const gradient = `linear-gradient(to right, ${VIRIDIS_STOPS.join(', ')})`
       >
     </template>
     <span class="flex items-center gap-1.5"
-      ><span class="w-4 h-0 border-t border-(--edge-real)"></span>直接關係<b v-if="counts" class="font-semibold text-(--text-ink-main) tabular-nums">{{
-        counts.edges
-      }}</b></span
+      ><span class="w-4 h-0 border-t border-(--edge-real)"></span>直接關係</span
     >
     <span v-if="hasAbout" class="flex items-center gap-1.5"
       ><span class="relative w-4 h-0 border-t border-(--edge-real)"
@@ -44,9 +38,6 @@ const gradient = `linear-gradient(to right, ${VIRIDIS_STOPS.join(', ')})`
           class="absolute left-1/2 top-0 w-[7px] h-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-(--edge-real) bg-(--canvas-bg)"
         ></span></span
       >關於</span
-    >
-    <span v-if="routeLit" class="flex items-center gap-1.5"
-      ><span class="w-4 h-0 border-t-[3px] border-(--text-accent)"></span>目前路線</span
     >
     <span v-if="showIndirect" class="flex items-center gap-1.5"
       ><span class="w-5 h-0 border-t-2 border-dashed border-(--accent-secondary)"></span

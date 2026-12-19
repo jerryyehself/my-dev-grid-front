@@ -12,7 +12,9 @@ import {
   allowedActions,
   buildImportRequest,
   defaultChoice,
+  describeChangeReason,
   describeImportError,
+  describeParagraphCounts,
   describeProblem,
   linkableArticleIds,
   overwritesPublished,
@@ -24,7 +26,11 @@ import {
   type RowChoice,
 } from './articleImportRules'
 import {
+  ABOUT_ONLY_PARAGRAPHS,
+  ABOUT_ONLY_REASON,
   ALL_ITEMS,
+  ID_ONLY_PARAGRAPHS,
+  ID_ONLY_REASON,
   CHANGED_ITEM,
   COMMIT,
   CONFLICT_ITEM,
@@ -821,5 +827,34 @@ describe('reconcileImport', () => {
         listingOf([as(NEW_ITEM, { status: 'unchanged', documentation_id: 40 }), as(CHANGED_ITEM, { blob_sha: sha('f') })]),
       ),
     ).toEqual({ kind: 'unknown' })
+  })
+})
+
+describe('describeChangeReason', () => {
+  it.each([
+    ['只有 front matter 欄位', ABOUT_ONLY_REASON, '變動：談到的技術'],
+    ['四個欄位都有', { front_matter_fields: ['title', 'creation_date', 'about_techniques', 'about_projects'], body_changed: false }, '變動：標題、日期、談到的技術、談到的專案'],
+    ['只有內文（PR #8 補段落 ID 的文章）', ID_ONLY_REASON, '變動：內文'],
+    ['欄位與內文都有，內文排在最後', { front_matter_fields: ['title'], body_changed: true }, '變動：標題、內文'],
+    ['欄位是空的、內文沒變', { front_matter_fields: [], body_changed: false }, '標題、日期與內文都沒有差異，只有匯入不會用到的地方不同。'],
+  ] as const)('它應該把%s寫成中文', (name, reason, expected) => {
+    expect(describeChangeReason({ ...reason, front_matter_fields: [...reason.front_matter_fields] })).toBe(expected)
+  })
+})
+
+describe('describeParagraphCounts', () => {
+  const counts = { changed: 0, added: 0, removed: 0, id_only_changed: 0, changed_titles: [] }
+
+  it.each([
+    ['PR #8 的文章只補了段落 ID', ID_ONLY_PARAGRAPHS, '段落：只補 ID 9'],
+    ['四種數量都有', { ...counts, changed: 2, added: 1, removed: 3, id_only_changed: 9 }, '段落：改 2、新增 1、移除 3、只補 ID 9'],
+    ['只有新增與移除', { ...counts, added: 3, removed: 1 }, '段落：新增 3、移除 1'],
+    ['只有內容變了', { ...counts, changed: 1 }, '段落：改 1'],
+  ])('它應該在%s時省略是 0 的數量', (name, summary, expected) => {
+    expect(describeParagraphCounts(summary)).toBe(expected)
+  })
+
+  it('它應該在四個數量都是 0 時回 null（只有 about_* 變動的文章）', () => {
+    expect(describeParagraphCounts(ABOUT_ONLY_PARAGRAPHS)).toBeNull()
   })
 })
