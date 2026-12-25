@@ -729,3 +729,84 @@ describe('buildBehaviorShapes：結果穩定', () => {
     expect(JSON.stringify(dto)).toBe(before)
   })
 })
+
+describe('buildBehaviorShapes：版本的實作算在沒有版本的技術上', () => {
+  // 3 篇文章都談 topic；Vue 2、Vue 3 用 isVersionOf 連回 Vue；links 是「專案名稱 → 它用 usedBy 連到哪些技術」
+  function versionWorld(links: Record<string, string[]>, topic = 'Vue'): GraphDto {
+    nextId = 1
+    const posts = [1, 2, 3].map((n) => node('documentation', `文章${n}`, 'post'))
+    const techniques = ['Vue', 'Vue 2', 'Vue 3'].map((name) => node('technique', name, 'framework'))
+    const byName = new Map(techniques.map((t) => [t.label, t.id]))
+    const projects = Object.keys(links).map((name) => node('implementation', name))
+    return {
+      nodes: [...posts, ...techniques, ...projects],
+      edges: [
+        ...posts.map((p) => edge(p.id, byName.get(topic)!, 'about')),
+        edge(byName.get('Vue 2')!, byName.get('Vue')!, 'isVersionOf'),
+        edge(byName.get('Vue 3')!, byName.get('Vue')!, 'isVersionOf'),
+        ...projects.flatMap((p) =>
+          links[p.label]!.map((t) => edge(byName.get(t)!, p.id, 'usedBy')),
+        ),
+      ],
+    }
+  }
+  const projectsOf = (s: BehaviorShape) =>
+    s.instance.nodes.filter((n) => n.type === 'implementation').map((n) => n.label)
+
+  it.each<{ name: string; links: Record<string, string[]>; expected: string[] }>([
+    { name: '只連到版本', links: { A: ['Vue 3'] }, expected: ['A'] },
+    { name: '同時連到 Vue 和版本', links: { A: ['Vue', 'Vue 3'] }, expected: ['A'] },
+    { name: '分別連到兩個版本', links: { A: ['Vue 3'], B: ['Vue 2'] }, expected: ['A', 'B'] },
+    { name: '同時連到兩個版本', links: { A: ['Vue 2', 'Vue 3'] }, expected: ['A'] },
+  ])('它應該在專案$name時把它算成 Vue 的專案，只算一次', ({ links, expected }) => {
+    const s = shapeOf(versionWorld(links), 'converge')
+    expect(projectsOf(s)).toEqual(expected)
+    expect(
+      s.instance.edges
+        .filter((e) => labelOfInstance(s, e.source) === 'Vue')
+        .map((e) => labelOfInstance(s, e.target)),
+    ).toEqual(expected)
+  })
+
+  it('它應該只讓版本拿自己的實作，不拿 Vue 或其他版本的', () => {
+    const dto = versionWorld({ A: ['Vue'], B: ['Vue 2'], C: ['Vue 3'] }, 'Vue 3')
+    expect(projectsOf(shapeOf(dto, 'converge'))).toEqual(['C'])
+  })
+
+  it('它應該在專案連到 Vue 的那條邊拿掉、只剩版本的邊時，結果完全一樣', () => {
+    // 多一個語言技術，延伸應用才畫得出來（要跨 2 種次分類），兩種形狀一起比
+    const withLanguage = (dto: GraphDto) => {
+      const php = node('technique', 'PHP', 'language')
+      const posts = dto.nodes.filter((n) => n.type === 'documentation')
+      dto.nodes.push(php)
+      dto.edges.push(...posts.map((p) => edge(p.id, php.id, 'about')))
+      return dto
+    }
+    const both = withLanguage(
+      versionWorld({ A: ['Vue', 'Vue 3'], B: ['Vue'], C: ['Vue', 'Vue 2'] }),
+    )
+    const versionOnly = withLanguage(versionWorld({ A: ['Vue 3'], B: ['Vue'], C: ['Vue 2'] }))
+    expect(keysOf(both)).toEqual(['diverge', 'converge'])
+    expect(buildBehaviorShapes(versionOnly)).toEqual(buildBehaviorShapes(both))
+  })
+
+  it('它應該在技術的實作都只連到版本時，延伸應用不把它畫成停住的路', () => {
+    const dto = world({
+      postCount: 3,
+      techniques: [
+        { name: 'Vue', posts: [1, 2, 3], impls: 0, subtype: 'framework' },
+        { name: 'PHP', posts: [1, 2, 3], impls: 1, subtype: 'language' },
+      ],
+    })
+    const version = node('technique', 'Vue 3', 'framework')
+    const project = node('implementation', 'A')
+    dto.nodes.push(version, project)
+    dto.edges.push(
+      edge(version.id, dto.nodes.find((n) => n.label === 'Vue')!.id, 'isVersionOf'),
+      edge(version.id, project.id, 'usedBy'),
+    )
+    const s = shapeOf(dto, 'diverge')
+    expect(s.instance.nodes.filter((n) => n.deadEnd)).toEqual([])
+    expect(abstractLabels(s)).toContain('技術：框架')
+  })
+})

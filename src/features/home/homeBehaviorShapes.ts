@@ -16,7 +16,7 @@ import { CATEGORY_LABEL } from '@/features/projects/useProjectsFilter'
 // 共同規則：
 // - 只用已發布的文章（subtype 是 post 而且 active 為 true）。沒登入時，未公開文件的 subtype 被遮成 null，
 //   登入時 subtype 照給、靠 active 區分；兩個條件都要才算，缺 active（舊快照）一律不算
-// - 技術 → 實作只看 usedBy
+// - 技術 → 實作只看 usedBy；沒有版本的技術（例如 Vue）連它各版本（版本 isVersionOf Vue）用到的實作一起算
 // - 不公開的實作排除：登入時後端也會回不公開的實作，但不給座標（x、y 是 null）。判斷是「這份資料有座標、
 //   而這個實作的座標是 null」；整份資料都沒座標（舊版後端、排版暫時出錯）時無從分辨，一律當公開。
 //   上次排版之後才加入的公開實作座標也是 null，會暫時被排除，到下次排版就恢復
@@ -180,9 +180,19 @@ function nodesOf(
 const techniquesOfPost = (ix: GraphIndex, post: ShapeGraphNode) =>
   nodesOf(ix, 'about', post.id, 'technique')
 
-/** 技術的實作：只算 usedBy */
-const implementationsOf = (ix: GraphIndex, technique: ShapeGraphNode) =>
-  nodesOf(ix, 'usedBy', technique.id, 'implementation')
+/**
+ * 技術的實作：只算 usedBy。連到它任一版本的實作也算它的（用了 Vue 3 就是用了 Vue），版本自己不反過來拿
+ * 主技術的實作。同一個實作只列一次，依 id 由小到大：結果跟實作連到主技術還是版本無關
+ */
+function implementationsOf(ix: GraphIndex, technique: ShapeGraphNode): ShapeGraphNode[] {
+  const versionIds = [...(ix.out.get('isVersionOf') ?? [])]
+    .filter(([, bases]) => bases.includes(technique.id))
+    .map(([versionId]) => versionId)
+  const found = [technique.id, ...versionIds].flatMap((id) =>
+    nodesOf(ix, 'usedBy', id, 'implementation'),
+  )
+  return [...new Map(found.map((i) => [i.id, i])).values()].sort(byIdNumber)
+}
 
 /** 文章的外部來源：references 邊指到的文件，不含另一篇文章，也不含沒有 subtype 的（被遮掉的未公開文件） */
 const citedDocuments = (ix: GraphIndex, post: ShapeGraphNode) =>
