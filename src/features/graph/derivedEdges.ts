@@ -7,6 +7,8 @@ import { endpointId } from './graphTypes'
 // 註解），導致同類別節點之間完全沒有視覺連結——但兩個 Implementation 如果用了
 // 同一項 Technique，或兩份 Documentation 指定了同一項 Technique，這種「同 scope
 // 潛在關聯」在概念上是存在的，只是資料庫沒有這張表存這種關聯。
+// 間接關聯是從共用的技術算出來的，所以只有 Technique 節點算共同鄰居：兩份文件被同一篇
+// 文章引用、或連到同一個實作，都不算。
 // 只投影 Documentation／Implementation 這兩種類別，刻意不含 Technique：
 // Technique 自己就有真實的同類別關聯（entity_relations 的 requires，例如
 // framework→base language），不需要這層推導；而且 Technique 節點常常是「一個
@@ -85,7 +87,9 @@ export function computeDerivedEdges(
         const an = neighbors.get(a.id)
         const bn = neighbors.get(b.id)
         if (!an || !bn) continue
-        const via = [...an].filter((id) => bn.has(id))
+        const via = [...an].filter(
+          (id) => bn.has(id) && nodeById.get(id)?.domainType === 'technique',
+        )
         if (via.length < minShared) continue
         derived.push({ source: a.id, target: b.id, predicate: null, derived: true, via })
       }
@@ -94,10 +98,10 @@ export function computeDerivedEdges(
   return derived
 }
 
-// 推導邊的視覺強度依共同鄰居數量分級，不是所有推導邊一視同仁的同一種淡度——
+// 推導邊的視覺強度依共用技術數量分級，不是所有推導邊一視同仁的同一種淡度——
 // 這是 weighted one-mode projection 的概念（見 Zhou, Ren, Medo & Zhang,
 // "Bipartite network projection and personal recommendation", Phys. Rev. E
-// 76, 046115 (2007)）：共用越多異類別鄰居，關聯訊號越強，線條該越明顯。
+// 76, 046115 (2007)）：共用越多技術，關聯訊號越強，線條該越明顯。
 // 0 對應該類別自己的門檻值(剛好壓線，最淡)，1 對應門檻值+3(明顯更強，封頂)——
 // 各類別門檻不同(Documentation 1 / Implementation 3)，起點要跟著各自門檻走，
 // 不能全部套用同一個絕對數字。
