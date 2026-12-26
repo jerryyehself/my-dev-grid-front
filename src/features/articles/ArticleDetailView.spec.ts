@@ -579,6 +579,20 @@ describe('ArticleDetailView 的舊編號網址', () => {
     expect(fetchArticleOrDemo.mock.calls).toEqual([[14], [27]])
   })
 
+  it('它應該在換到別篇之後才等到舊編號的回應時，網址與內容都留在新的那一篇', async () => {
+    let answer!: (v: ReturnType<typeof respond>) => void
+    fetchArticleOrDemo.mockImplementation((id: number) =>
+      id === 14 ? new Promise((r) => (answer = r)) : Promise.resolve(respond(id)),
+    )
+    const { router, wrapper } = await openFromList('/articles/14')
+    await router.push('/articles/27#小節')
+    await flushPromises()
+    answer(respond(25))
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/articles/27#小節')
+    expect(wrapper.find('h1').text()).toBe('第 27 篇')
+  })
+
   it('它應該在文章回來之前已經換到別頁時，不把人拉回來', async () => {
     let answer!: (v: ReturnType<typeof respond>) => void
     fetchArticleOrDemo.mockReturnValue(new Promise((r) => (answer = r)))

@@ -114,7 +114,7 @@ const noPredicateNotice = computed(() => {
   // 編輯頁的分類號一定有預設值，這裡拿不到 id 代表分類號清單沒載入，或這篇文章存的分類號不在可用的分類底下
   if (props.subjectScopeId == null) return '這篇文章的分類號目前不能用來挑述詞（分類號清單沒載入，或不在可用的分類底下），判斷不出哪些述詞適用。'
   if (picked.value.scopeId == null) return `「${picked.value.title}」沒有分類，判斷不出哪些述詞適用。換一個對象試試。`
-  return `沒有述詞適用這個組合：述詞限定了兩端的分類，「${picked.value.title}」跟這篇文章對不上。換一個對象，或改這篇文章的分類號。`
+  return `沒有述詞適用這個組合：述詞限定了兩端的分類，「${picked.value.title}」跟這篇文章對不上。換一個對象試試。`
 })
 
 // 換對象或文章分類後，不能沿用已經不合用的述詞。

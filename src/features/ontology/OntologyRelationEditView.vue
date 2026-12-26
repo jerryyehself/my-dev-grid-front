@@ -31,6 +31,7 @@ import BaseSelect, { type SelectOption } from '@/components/BaseSelect.vue'
 import BaseTag from '@/components/BaseTag.vue'
 import BaseTextarea from '@/components/BaseTextarea.vue'
 import { ApiValidationError } from '@/api/client'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import {
   createRelation,
   deriveRelationClassNumber,
@@ -167,6 +168,19 @@ const lockReason = computed(() => {
   return `這條述詞自己沒有任何邊，但它的反向${r.reverse ? `（${r.reverse.name}）` : ''}有 ${r.reverse_edges_count} 條。兩條是同一組配對，改掉這條的主詞受詞，那些邊的反向讀法就會變成另一個意思。只有「註釋」還可以改。`
 })
 
+/** 載入或存檔當下的表單內容；null = 還沒載入 */
+let savedForm: string | null = null
+const currentForm = () =>
+  JSON.stringify([
+    subjectId.value,
+    objectId.value,
+    callNumber.value,
+    name.value,
+    note.value,
+    selectedReverseId.value,
+  ])
+useUnsavedChanges(() => saving.value || (savedForm !== null && currentForm() !== savedForm))
+
 async function load() {
   loadError.value = false
   ready.value = false
@@ -194,6 +208,7 @@ async function load() {
       hasReverse.value = detail.reverse_id !== null && !reverseMissing
       reverseChoice.value = reverseMissing ? null : detail.reverse_id
     }
+    savedForm = currentForm()
     ready.value = true
   } catch {
     loadError.value = true
@@ -245,10 +260,12 @@ async function save() {
     reverse_id: selectedReverseId.value,
   }
 
+  const sentForm = currentForm()
   try {
     const res = isEditing.value
       ? await updateRelation(editingId.value!, payload)
       : await createRelation(payload)
+    savedForm = sentForm
     router.push({ name: 'ontology-relation', params: { id: res.data.id } })
   } catch (error) {
     if (error instanceof ApiValidationError) {

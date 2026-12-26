@@ -5,7 +5,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import ArticleEditorView from './ArticleEditorView.vue'
 import { ApiValidationError, apiPut } from '@/api/client'
 import { createArticle, fetchArticle, updateArticle } from '@/api/articles'
-import { fetchScopes } from '@/api/ontology'
+import { fetchRelations, fetchScopes } from '@/api/ontology'
+import { hasUnsavedChanges } from '@/composables/useUnsavedChanges'
 
 const defaultArticle = vi.hoisted(() => ({
   id: 1, type: 3, title: '文章', body: '內文', status: 0,
@@ -26,11 +27,14 @@ vi.mock('@/api/ontology', async (original) => ({
   fetchTechniqueOptions: vi.fn().mockResolvedValue([]),
 }))
 
+let graphPage: () => Promise<{ template: string }>
+
 async function mountView(path = '/articles/1/edit') {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/articles/new', name: 'article-new', component: ArticleEditorView },
     { path: '/articles/:id/edit', name: 'article-editor', component: ArticleEditorView },
     { path: '/articles/:id', name: 'article-detail', component: { template: '<div />' } },
+    { path: '/graph', name: 'graph', component: () => graphPage() },
   ] })
   await router.push(path)
   await router.isReady()
@@ -328,6 +332,76 @@ describe('ArticleEditorView', () => {
     expect(row('技術二').textContent).toContain('技術述詞不符')
     wrapper.unmount()
   })
+  describe('技術關聯的方向', () => {
+    // 文章存成文件時文章是主詞；搬過之後連結表固定以技術為主詞
+    const PREDICATES = [
+      { id: 18, name: 'about', reverse_id: 19, full_call_number: '0110' },
+      { id: 19, name: 'subjectOf', reverse_id: 18, full_call_number: '1010' },
+      { id: 37, name: 'discussesTechnique', reverse_id: 38, full_call_number: '2130' },
+      { id: 38, name: 'techniqueDiscussedBy', reverse_id: 37, full_call_number: '1230' },
+      { id: 39, name: 'discussesProject', reverse_id: 40, full_call_number: '2270' },
+      { id: 40, name: 'projectDiscussedBy', reverse_id: 39, full_call_number: '2275' },
+    ]
+    it.each([
+      ['還沒搬', 18, 'about', '反向：visualization subjectOf 這篇文章'],
+      ['搬過', 38, 'discussesTechnique', '反向：visualization techniqueDiscussedBy 這篇文章'],
+    ])('它應該在文章%s時，述詞從文章念、反向從技術念，存檔送回原本的述詞', async (name, relationId, predicate, reverse) => {
+      vi.mocked(fetchRelations).mockResolvedValueOnce(PREDICATES)
+      vi.mocked(fetchArticle).mockResolvedValue({
+        ...defaultArticle,
+        techniques: [{ id: 8, title: 'visualization', relation_id: relationId }],
+        implementations: [{ id: 10, title: '實作一', relation_id: 39 }],
+      })
+      vi.mocked(updateArticle).mockResolvedValue({ data: { id: 1 } } as never)
+      const wrapper = await mountView()
+      const row = (name: string) =>
+        wrapper.get(`button[aria-label="移除跟 ${name} 的關聯"]`).element.parentElement!.parentElement!
+      const predicateOf = (name: string) => row(name).querySelector('span.rounded-full.border')!.textContent!.trim()
+
+      expect(predicateOf('visualization')).toBe(predicate)
+      expect(row('visualization').textContent).toContain(reverse)
+      expect(predicateOf('實作一')).toBe('discussesProject')
+      expect(row('實作一').textContent).toContain('反向：實作一 projectDiscussedBy 這篇文章')
+
+      await wrapper.findAll('button').find((b) => b.text() === '存草稿')!.trigger('click')
+      await flushPromises()
+      expect(vi.mocked(updateArticle).mock.calls[0]?.[1].techniques).toEqual([{ id: 8, relation_id: relationId }])
+      wrapper.unmount()
+    })
+  })
+
+  describe('還沒儲存的內容', () => {
+    const saveDraft = async (w: Awaited<ReturnType<typeof mountView>>) => {
+      await w.findAll('button').find((b) => b.text() === '存草稿')!.trigger('click')
+      await flushPromises()
+    }
+
+    it('它應該在改過之後算有，存好之後算沒有', async () => {
+      vi.mocked(updateArticle).mockResolvedValue({ data: { id: 1 } } as never)
+      const wrapper = await mountView()
+      expect(hasUnsavedChanges()).toBe(false)
+      await wrapper.get('textarea').setValue('改過')
+      expect(hasUnsavedChanges()).toBe(true)
+      await saveDraft(wrapper)
+      expect(hasUnsavedChanges()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('它應該在送出中算有；送出之後又改的，存好了也還算有', async () => {
+      let saved!: () => void
+      vi.mocked(updateArticle).mockReturnValue(new Promise((r) => (saved = () => r({ data: { id: 1 } } as never))))
+      const wrapper = await mountView()
+      await saveDraft(wrapper)
+      expect(hasUnsavedChanges()).toBe(true)
+      await wrapper.get('textarea').setValue('送出之後又改')
+      saved()
+      await flushPromises()
+      expect(hasUnsavedChanges()).toBe(true)
+      wrapper.unmount()
+      expect(hasUnsavedChanges()).toBe(false)
+    })
+  })
+
   it('它應該將一般儲存失敗照原方式顯示', async () => {
     vi.mocked(updateArticle).mockRejectedValue(new Error('連線失敗'))
     const wrapper = await mountView()
@@ -539,6 +613,57 @@ describe('ArticleEditorView', () => {
       expect(wrapper.vm.$router.currentRoute.value.path).toBe('/articles/2/edit')
       expect(wrapper.get('textarea').element.value).toBe('第二篇')
       wrapper.unmount()
+    })
+
+    it('它應該在換到別篇之後才等到舊編號的回應時，網址與內容都留在新的那一篇', async () => {
+      let answer!: (a: typeof moved) => void
+      vi.mocked(fetchArticle).mockImplementation((id) =>
+        id === 14 ? new Promise((r) => (answer = r)) : Promise.resolve({ ...defaultArticle, id, body: '第二篇' }),
+      )
+      const wrapper = await mountView('/articles/14/edit')
+      await wrapper.vm.$router.push('/articles/27/edit')
+      await flushPromises()
+      answer(moved)
+      await flushPromises()
+      expect(wrapper.vm.$router.currentRoute.value.path).toBe('/articles/27/edit')
+      expect(wrapper.get('textarea').element.value).toBe('第二篇')
+      wrapper.unmount()
+    })
+
+    describe('用舊編號開啟時點了別頁，那一頁的檔案卻載不到', () => {
+      it.each([
+        ['文章先回來', true],
+        ['檔案先載入失敗', false],
+      ])('它應該在 #段落 改變時留著沒存的內容，並補換網址：%s', async (name, articleFirst) => {
+        let answer!: (a: typeof moved) => void
+        let fail!: (e: Error) => void
+        vi.mocked(fetchArticle).mockReturnValue(new Promise((r) => (answer = r)))
+        graphPage = () => new Promise((resolve, reject) => (fail = reject))
+        const wrapper = await mountView('/articles/14/edit?from=import')
+        const { $router: router } = wrapper.vm
+        router.onError(() => {})
+        const leaving = router.push('/graph').catch(() => {})
+        await flushPromises()
+        const steps = [() => answer(moved), () => fail(new Error('載不到'))]
+        for (const step of articleFirst ? steps : steps.reverse()) {
+          step()
+          await flushPromises()
+        }
+        await leaving
+
+        await wrapper.get('textarea').setValue('還沒存')
+        await router.push('/articles/14/edit?from=import#s2')
+        await flushPromises()
+
+        expect(wrapper.get('textarea').element.value).toBe('還沒存')
+        expect(fetchArticle).toHaveBeenCalledTimes(1)
+        expect(router.currentRoute.value.fullPath).toBe('/articles/25/edit?from=import#s2')
+        // 換到真的不同的一篇還是要重抓
+        await router.push('/articles/26/edit')
+        await flushPromises()
+        expect(fetchArticle).toHaveBeenCalledTimes(2)
+        wrapper.unmount()
+      })
     })
 
     it('它應該在新增之後換到那篇的編輯頁並讀回來', async () => {

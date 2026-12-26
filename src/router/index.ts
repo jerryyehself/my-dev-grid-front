@@ -2,6 +2,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { BYLINE } from '@/copy/common'
+import { installChunkReload } from './chunkReload'
 import { recordNavigation } from './navigationCount'
 
 const router = createRouter({
@@ -333,6 +334,10 @@ const router = createRouter({
     },
   ],
 })
+
+// 網站更新後，舊分頁載不到頁面檔案時重新載入一次。要排在下面的登入守衛前面：守衛會等換發，
+// 排在後面的話，換頁開始了一陣子才記得到
+installChunkReload(router)
 
 // Token 是記憶體狀態，整頁重新整理後要等 restore()（用 refresh cookie 換回
 // 登入狀態，main.ts 開機時就開始跑）做完才知道有沒有登入——requiresAuth 的頁面

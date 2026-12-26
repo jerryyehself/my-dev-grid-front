@@ -92,14 +92,14 @@ describe('GraphLinkPicker', () => {
     const notice = (wrapper: ReturnType<typeof mount>) => wrapper.find('[role="status"]')
     const entity = (wrapper: ReturnType<typeof mount>, title: string) => wrapper.findAll('button').find((b) => b.text().startsWith(title))!
 
-    it('它應該說明這個組合沒有適用的述詞，並建議換對象或改文章分類', async () => {
+    it('它應該說明這個組合沒有適用的述詞，並建議換對象，不叫人改文章的分類號', async () => {
       const wrapper = mount(GraphLinkPicker, { props: { existingKeys: [], subjectScopeId: 1 } })
       await flushPromises()
       expect(notice(wrapper).exists()).toBe(false)
       await entity(wrapper, '其他技術').trigger('click')
       expect(button(wrapper, 'documents')).toBeUndefined()
       expect(notice(wrapper).text()).toBe(
-        '沒有述詞適用這個組合：述詞限定了兩端的分類，「其他技術」跟這篇文章對不上。換一個對象，或改這篇文章的分類號。',
+        '沒有述詞適用這個組合：述詞限定了兩端的分類，「其他技術」跟這篇文章對不上。換一個對象試試。',
       )
       await entity(wrapper, 'Vue 3').trigger('click')
       expect(notice(wrapper).exists()).toBe(false)

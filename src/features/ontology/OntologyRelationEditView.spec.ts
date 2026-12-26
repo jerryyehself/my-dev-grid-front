@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import OntologyRelationEditView from './OntologyRelationEditView.vue'
+import { hasUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { ApiValidationError } from '@/api/client'
 import {
   createRelation,
@@ -12,6 +13,9 @@ import {
   type RelationCandidateDto,
   type RelationDetailDto,
 } from '@/api/ontology'
+
+// 每個案例結束就卸載：有表單的元件掛著的時候會登記「還沒儲存」
+enableAutoUnmount(afterEach)
 
 vi.mock('@/api/ontology', async (original) => ({
   ...(await original<typeof import('@/api/ontology')>()),
@@ -426,5 +430,41 @@ describe('OntologyRelationEditView 清掉反向前的確認', () => {
 
     expect(confirmSpy).not.toHaveBeenCalled()
     expect(createRelation).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('OntologyRelationEditView 還沒儲存的內容', () => {
+  it('它應該在載入後算沒有、改過算有；存好之後詳情頁載不到、還留在表單時算沒有', async () => {
+    const one = rel(1, 'about', DOC, TECH, null)
+    const { wrapper, router } = await mountView([one], one)
+    expect(hasUnsavedChanges()).toBe(false)
+    await wrapper.get('textarea').setValue('改過的註釋')
+    expect(hasUnsavedChanges()).toBe(true)
+    router.onError(() => {})
+    router.addRoute({
+      path: '/ontology/relations/:id',
+      name: 'ontology-relation',
+      component: () => Promise.reject(new Error('載不到')),
+    })
+    // 頁面自己的 push 沒有接錯誤
+    const push = router.push
+    router.push = (to) => push(to).catch(() => {})
+    await save(wrapper)
+    expect(router.currentRoute.value.name).toBe('ontology-relation-edit')
+    expect(hasUnsavedChanges()).toBe(false)
+  })
+
+  it('它應該在沒改就按儲存、結果還沒回來時算有，失敗之後算沒有', async () => {
+    const one = rel(1, 'about', DOC, TECH, null)
+    let fail!: () => void
+    vi.mocked(updateRelation).mockReturnValue(
+      new Promise((resolve, reject) => (fail = () => reject(new Error('連線失敗')))),
+    )
+    const { wrapper } = await mountView([one], one)
+    await save(wrapper)
+    expect(hasUnsavedChanges()).toBe(true)
+    fail()
+    await flushPromises()
+    expect(hasUnsavedChanges()).toBe(false)
   })
 })
