@@ -315,7 +315,7 @@ function flattenErrors(errors: Record<string, string[] | string>): Record<string
   return flat
 }
 
-async function sendJson<T>(method: 'POST' | 'PUT', path: string, body: unknown): Promise<T> {
+async function sendJson<T>(method: 'POST' | 'PUT' | 'PATCH', path: string, body: unknown): Promise<T> {
   const res = await authorizedFetch(
     path,
     { method, body: JSON.stringify(body) },
@@ -342,6 +342,10 @@ export function apiPost<T>(path: string, body: unknown): Promise<T> {
 
 export function apiPut<T>(path: string, body: unknown): Promise<T> {
   return sendJson<T>('PUT', path, body)
+}
+
+export function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return sendJson<T>('PATCH', path, body)
 }
 
 export async function apiDelete<T>(path: string): Promise<T> {
