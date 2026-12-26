@@ -199,16 +199,15 @@ function touch() {
 }
 
 // --- 分類號 ----------------------------------------------------------------
-// 0000 族的子分類從後端撈,不在前端寫死:後端之後多一個子分類,這裡要跟著出現。
+// 只列 post（0030）：文章的寫入端點只收這一種,列其他文件分類的話選了會存不進去。
+// id 從後端撈,不同環境的 id 不保證一樣。
 const docScopes = ref<ScopeDto[]>([])
 const subjectScopeId = computed(() => docScopes.value.find((s) => s.full_call_number === scopeCall.value)?.id)
 const scopeError = ref(false)
 const scopesLoaded = ref(false)
 fetchScopes()
   .then((all) => {
-    docScopes.value = all.filter(
-      (s) => s.full_call_number.startsWith('00') && s.full_call_number !== '0000',
-    )
+    docScopes.value = all.filter((s) => s.full_call_number === '0030')
     scopesLoaded.value = true
   })
   .catch(() => (scopeError.value = true))

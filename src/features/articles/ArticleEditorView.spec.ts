@@ -395,7 +395,7 @@ describe('ArticleEditorView', () => {
       wrapper.unmount()
     })
 
-    it('它應該在重選分類後送出選中的分類 id 並收起提示', async () => {
+    it('它應該只列出文章能用的 post 分類，重選後送出它的 id 並收起提示', async () => {
       vi.mocked(fetchArticle).mockResolvedValue(orphanArticle)
       vi.mocked(fetchScopes).mockResolvedValueOnce([
         { id: 3, name: 'post', full_call_number: '0030' },
@@ -404,13 +404,14 @@ describe('ArticleEditorView', () => {
       vi.mocked(updateArticle).mockResolvedValue({ data: { id: 1 } } as never)
       const wrapper = await mountView()
 
-      await scopeButtons(wrapper).find((b) => b.text().includes('sourcesite'))!.trigger('click')
+      expect(scopeButtons(wrapper)).toHaveLength(1)
+      await scopeButtons(wrapper).find((b) => b.text().includes('post'))!.trigger('click')
       expect(wrapper.text()).not.toContain('原本的分類已被刪除')
       await saveDraftButton(wrapper).trigger('click')
       await flushPromises()
 
       expect(updateArticle).toHaveBeenCalledTimes(1)
-      expect(vi.mocked(updateArticle).mock.calls[0]?.[1]).toMatchObject({ type: 2 })
+      expect(vi.mocked(updateArticle).mock.calls[0]?.[1]).toMatchObject({ type: 3 })
       wrapper.unmount()
     })
 
