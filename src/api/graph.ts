@@ -21,6 +21,8 @@ export interface GraphNodeDto {
   url?: string | null
   // 文件是否已公開；技術、實作一律 true。舊後端沒有這個欄位
   active?: boolean
+  // 停用的技術是 true。舊後端與示範資料快照沒有這個欄位
+  deprecated?: boolean
   // 首頁網路圖的座標（單位 pt，原點左上、y 向下），後端依沒登入時看得到的公開圖排好，
   // 落在 layout.rings 的其中一圈上（圈依連結數分，節點類別看 type）。null＝不在首頁圖上：引用文件、未公開的文件、
   // 登入才看得到的不公開實作、上次排版之後才加入的節點；舊後端沒有這兩個欄位
@@ -106,11 +108,25 @@ export function fetchGraphPath(start: string, end: string): Promise<GraphPathDto
 // 之後資料庫內容變了，這份快照不會跟著變，僅供展示用途，不代表目前的真實狀態。
 import graphDemoFixture from '@/data/graphDemoFixture.json'
 
+/**
+ * 拿掉「已停用而且沒有任何連線」的技術節點（多半是合併掉的舊技術）；還有連線的停用技術照樣留著，
+ * 讀者才看得到那些專案、文章連到什麼。首頁與 /graph 都吃 fetchGraphOrDemo()，在那裡套一次就好。
+ * 沒有要拿掉的節點時原樣回傳同一個物件。
+ */
+export function dropUnlinkedDeprecatedTechniques(dto: GraphDto): GraphDto {
+  if (!Array.isArray(dto?.nodes) || !Array.isArray(dto.edges)) return dto
+  const linked = new Set(dto.edges.flatMap((e) => [e.source, e.target]))
+  const nodes = dto.nodes.filter(
+    (n) => !(n.type === 'technique' && n.deprecated === true && !linked.has(n.id)),
+  )
+  return nodes.length === dto.nodes.length ? dto : { ...dto, nodes }
+}
+
 // 正常打 API；載入失敗（沒開後端、伺服器錯誤等）才退回上面那份快照，並且回報
 // loadError（錯誤訊息，成功時 null），讓畫面顯示錯誤訊息，不能悄悄拿舊資料冒充真資料。
 export async function fetchGraphOrDemo(): Promise<{ dto: GraphDto; loadError: string | null }> {
   try {
-    return { dto: await fetchGraph(), loadError: null }
+    return { dto: dropUnlinkedDeprecatedTechniques(await fetchGraph()), loadError: null }
   } catch (e) {
     console.warn('[graph] 載入失敗，改用示範資料快照', e)
     return { dto: graphDemoFixture as GraphDto, loadError: describeLoadError(e) }
