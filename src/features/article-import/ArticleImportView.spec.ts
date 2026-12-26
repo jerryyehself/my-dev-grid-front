@@ -480,7 +480,7 @@ describe('ArticleImportView 連結既有文章', () => {
     expect(importArticleSources).toHaveBeenCalledWith({
       commit_sha: COMMIT,
       items: [
-        { key: 'match-note', expected_blob_sha: MATCH_ITEM.blob_sha, action: 'link', documentation_id: 21 },
+        { key: 'match-note', expected_blob_sha: MATCH_ITEM.blob_sha, action: 'link', article_id: 21 },
       ],
     })
   })
@@ -505,7 +505,7 @@ describe('ArticleImportView 連結既有文章', () => {
           key: WARNING_ITEM.key,
           expected_blob_sha: WARNING_ITEM.blob_sha,
           action: 'link',
-          documentation_id: 31,
+          article_id: 31,
         },
       ],
     })
@@ -542,14 +542,52 @@ describe('ArticleImportView 連結既有文章', () => {
   })
 })
 
+describe('ArticleImportView 站上文章的連結', () => {
+  const result = (documentationId: number, articleId: number | null) => ({
+    key: 'changed-note', action: 'update' as const, documentation_id: documentationId, article_id: articleId, title: '有更新的筆記', published: true, warnings: [],
+  })
+
+  it.each([
+    ['還沒換編號', 12],
+    ['換過編號', 23],
+  ])('它應該在文章%s時，清單與匯入結果都連到目前的編號', async (...[, id]) => {
+    vi.mocked(importArticleSources).mockResolvedValue({ commit_sha: COMMIT, message: 'ok', data: [result(12, id)] })
+    const w = await mountView([{ ...CHANGED_ITEM, article_id: id }])
+    vi.mocked(fetchArticles).mockResolvedValue([article(id, '站上的更新筆記')])
+    await w.findAll('button').find((b) => b.text() === '重新整理清單')!.trigger('click')
+    await flushPromises()
+    const link = row(w, '有更新的筆記').get('a')
+    expect(link.text()).toBe('站上的更新筆記')
+    expect(link.attributes('href')).toBe(`/articles/${id}/edit`)
+
+    await pick(w, '有更新的筆記', '更新')
+    await submitButton(w).trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="result"] a').attributes('href')).toBe(`/articles/${id}/edit`)
+  })
+
+  it('它應該在對到的文件不是文章時照樣顯示，但不給連結', async () => {
+    vi.mocked(importArticleSources).mockResolvedValue({ commit_sha: COMMIT, message: 'ok', data: [result(5, null)] })
+    const w = await mountView([{ ...CHANGED_ITEM, documentation_id: 5, article_id: null }])
+    expect(row(w, '有更新的筆記').text()).toContain('#5')
+    expect(row(w, '有更新的筆記').find('a').exists()).toBe(false)
+
+    await pick(w, '有更新的筆記', '更新')
+    await submitButton(w).trigger('click')
+    await flushPromises()
+    expect(w.get('[data-test="result"]').text()).toContain('有更新的筆記')
+    expect(w.get('[data-test="result"]').find('a').exists()).toBe(false)
+  })
+})
+
 describe('ArticleImportView 匯入成功', () => {
   it('它應該在匯入前就有 aria-live 區塊，成功後把「已匯入 N 篇」放進同一個區塊', async () => {
     vi.mocked(importArticleSources).mockResolvedValue({
       commit_sha: COMMIT,
       message: 'ok',
       data: [
-        { key: 'new-note', action: 'create', documentation_id: 40, title: '新的筆記', published: false, warnings: [] },
-        { key: 'changed-note', action: 'update', documentation_id: 12, title: '有更新的筆記', published: true, warnings: [] },
+        { key: 'new-note', action: 'create', documentation_id: 40, article_id: 40, title: '新的筆記', published: false, warnings: [] },
+        { key: 'changed-note', action: 'update', documentation_id: 12, article_id: 12, title: '有更新的筆記', published: true, warnings: [] },
       ],
     })
     const w = await mountView()
@@ -571,9 +609,9 @@ describe('ArticleImportView 匯入成功', () => {
       commit_sha: COMMIT,
       message: 'ok',
       data: [
-        { key: 'new-note', action: 'create', documentation_id: 40, title: '新的筆記', published: false, warnings: [{ code: 'email', message: 'email 地址', line: 7 }] },
-        { key: 'changed-note', action: 'update', documentation_id: 12, title: '有更新的筆記', published: true, warnings: [] },
-        { key: 'match-note', action: 'link', documentation_id: 21, title: '標題相同的筆記', published: true, warnings: [] },
+        { key: 'new-note', action: 'create', documentation_id: 40, article_id: 40, title: '新的筆記', published: false, warnings: [{ code: 'email', message: 'email 地址', line: 7 }] },
+        { key: 'changed-note', action: 'update', documentation_id: 12, article_id: 12, title: '有更新的筆記', published: true, warnings: [] },
+        { key: 'match-note', action: 'link', documentation_id: 21, article_id: 21, title: '標題相同的筆記', published: true, warnings: [] },
       ],
     })
     const w = await mountView()
@@ -594,7 +632,7 @@ describe('ArticleImportView 匯入成功', () => {
     vi.mocked(importArticleSources).mockResolvedValue({
       commit_sha: COMMIT,
       message: 'ok',
-      data: [{ key: 'new-note', action: 'create', documentation_id: 40, title: '新的筆記', published: false, warnings: [] }],
+      data: [{ key: 'new-note', action: 'create', documentation_id: 40, article_id: 40, title: '新的筆記', published: false, warnings: [] }],
     })
     const w = await mountView()
     await pick(w, '新的筆記', '新增為草稿')
@@ -610,7 +648,7 @@ describe('ArticleImportView 匯入成功', () => {
     vi.mocked(importArticleSources).mockResolvedValue({
       commit_sha: COMMIT,
       message: 'ok',
-      data: [{ key: 'new-note', action: 'create', documentation_id: 40, title: '新的筆記', published: false, warnings: [] }],
+      data: [{ key: 'new-note', action: 'create', documentation_id: 40, article_id: 40, title: '新的筆記', published: false, warnings: [] }],
     })
     const w = await mountView()
     await pick(w, '新的筆記', '新增為草稿')
@@ -658,8 +696,8 @@ describe('ArticleImportView 匯入失敗', () => {
       new ApiRequestError(409, '/article-sources/import', 'POST', {
         reason: 'conflict',
         errors: {
-          'items.0.documentation_id': ['這篇文章已經連結到其他來源檔案。'],
-          'items.1.documentation_id': ['這篇文章已經連結到其他來源檔案。'],
+          'items.0.article_id': ['這篇文章已經連結到其他來源檔案。'],
+          'items.1.article_id': ['這篇文章已經連結到其他來源檔案。'],
           'items.2.expected_blob_sha': '檔案內容跟清單上的不同。',
         },
       }),
@@ -743,7 +781,7 @@ describe('ArticleImportView 匯入失敗', () => {
 
   it('它應該顯示 422 的欄位訊息', async () => {
     const w = await failWith(
-      new ApiValidationError({ 'items.0.documentation_id': '要連結的文章不存在或已刪除。' }),
+      new ApiValidationError({ 'items.0.article_id': '要連結的文章不存在或已刪除。' }),
     )
     const box = w.get('[data-test="submit-error"]')
     expect(box.text()).toContain('要連結的文章不存在或已刪除。')
@@ -754,7 +792,7 @@ describe('ArticleImportView 匯入失敗', () => {
 
   it.each([
     { name: '409', error: new ApiRequestError(409, '/article-sources/import', 'POST', { reason: 'stale' }) },
-    { name: '422', error: new ApiValidationError({ 'items.0.documentation_id': '要連結的文章不存在或已刪除。' }) },
+    { name: '422', error: new ApiValidationError({ 'items.0.article_id': '要連結的文章不存在或已刪除。' }) },
   ])('它應該在 $name 被退回後擋下同一份選擇，改選或重新整理清單才能再送', async ({ error }) => {
     const w = await failWith(error)
     expect(importArticleSources).toHaveBeenCalledTimes(1)
@@ -864,7 +902,7 @@ describe('ArticleImportView 結果不明（斷線、5xx）', () => {
   it('它應該在核對得出上一批已經寫入時，列出文章並說不用重送', async () => {
     const w = await sendNew(new TypeError('Failed to fetch'))
     vi.mocked(fetchArticleSources).mockResolvedValue(
-      listingOf([{ ...NEW_ITEM, status: 'unchanged', documentation_id: 40, published: false }]),
+      listingOf([{ ...NEW_ITEM, status: 'unchanged', documentation_id: 40, article_id: 40, published: false }]),
     )
     await refreshButtons(w, '重新整理清單並核對')[0]!.trigger('click')
     await flushPromises()
@@ -1128,7 +1166,7 @@ describe('ArticleImportView 判斷不出來源版本新舊（409 unverified_comm
     vi.mocked(importArticleSources).mockResolvedValue({
       commit_sha: COMMIT,
       message: 'ok',
-      data: [{ key: 'conflict-note', action: 'update', documentation_id: 13, title: '兩邊都改過的筆記', published: false, warnings: [] }],
+      data: [{ key: 'conflict-note', action: 'update', documentation_id: 13, article_id: 13, title: '兩邊都改過的筆記', published: false, warnings: [] }],
     })
     await confirmSwitch(w, '兩邊都改過的筆記')!.trigger('click')
     await submitButton(w).trigger('click')

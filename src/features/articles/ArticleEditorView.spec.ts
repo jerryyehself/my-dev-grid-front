@@ -4,7 +4,7 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
 import ArticleEditorView from './ArticleEditorView.vue'
 import { ApiValidationError, apiPut } from '@/api/client'
-import { fetchArticle, updateArticle } from '@/api/articles'
+import { createArticle, fetchArticle, updateArticle } from '@/api/articles'
 import { fetchScopes } from '@/api/ontology'
 
 const defaultArticle = vi.hoisted(() => ({
@@ -314,7 +314,7 @@ describe('ArticleEditorView', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 422, ok: false, json: async () => ({
       errors: { 'techniques.1.relation_id': ['技術述詞不符'], 'implementations.0.relation_id': ['實作述詞不符'], title: ['標題錯誤'] },
     }) }))
-    vi.mocked(updateArticle).mockImplementation((id, payload) => apiPut(`/documentations/${id}`, payload))
+    vi.mocked(updateArticle).mockImplementation((id, payload) => apiPut(`/articles/${id}`, payload))
     const wrapper = await mountView()
     await wrapper.findAll('button').find((b) => b.text() === '存草稿')!.trigger('click')
     await flushPromises()
@@ -483,6 +483,73 @@ describe('ArticleEditorView', () => {
       const selected = scopeButtons(wrapper).filter((b) => b.classes().includes('bg-(--bg-folder)'))
       expect(selected).toHaveLength(1)
       expect(selected[0]!.text()).toContain('0030')
+      wrapper.unmount()
+    })
+  })
+
+  describe('換過編號的文章', () => {
+    // 搬到 implementations 的文章：編號加 11，分類是作品
+    const moved = { ...defaultArticle, id: 25, type: 13, scope: { id: 13, name: 'work', full_call_number: '2010' } }
+    const saveDraft = async (w: Awaited<ReturnType<typeof mountView>>) => {
+      await w.findAll('button').find((b) => b.text() === '存草稿')!.trigger('click')
+      await flushPromises()
+    }
+
+    it('它應該把舊編號的網址換成目前的，留著查詢參數與 #段落，只抓一次', async () => {
+      vi.mocked(fetchArticle).mockResolvedValue(moved)
+      const wrapper = await mountView('/articles/14/edit?from=import#s1')
+      expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/articles/25/edit?from=import#s1')
+      expect(vi.mocked(fetchArticle).mock.calls).toEqual([[14]])
+      expect(wrapper.get('textarea').element.value).toBe('內文')
+      expect(wrapper.find('a[href="/articles/25"]').exists()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('它應該用目前的編號存檔，分類照文章（post）送', async () => {
+      vi.mocked(fetchArticle).mockResolvedValue(moved)
+      vi.mocked(updateArticle).mockResolvedValue({ data: moved, message: '' })
+      const wrapper = await mountView('/articles/14/edit')
+      expect(wrapper.text()).not.toContain('請重新選擇')
+      await saveDraft(wrapper)
+      expect(vi.mocked(updateArticle).mock.calls[0]).toMatchObject([25, { type: 3 }])
+      wrapper.unmount()
+    })
+
+    it('它應該在還是同一篇時不重抓，沒存的內容留著', async () => {
+      const wrapper = await mountView()
+      await wrapper.get('textarea').setValue('還沒存')
+      await wrapper.vm.$router.push('/articles/1/edit#s2')
+      await flushPromises()
+      expect(wrapper.get('textarea').element.value).toBe('還沒存')
+      expect(fetchArticle).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    })
+
+    it('它應該丟掉換到別篇之後才回來的舊文章', async () => {
+      let answer!: (a: typeof defaultArticle) => void
+      vi.mocked(fetchArticle).mockImplementation((id) =>
+        id === 1 ? new Promise((r) => (answer = r)) : Promise.resolve({ ...defaultArticle, id, body: '第二篇' }),
+      )
+      const wrapper = await mountView()
+      await wrapper.vm.$router.push('/articles/2/edit')
+      await flushPromises()
+      answer(defaultArticle)
+      await flushPromises()
+      expect(wrapper.vm.$router.currentRoute.value.path).toBe('/articles/2/edit')
+      expect(wrapper.get('textarea').element.value).toBe('第二篇')
+      wrapper.unmount()
+    })
+
+    it('它應該在新增之後換到那篇的編輯頁並讀回來', async () => {
+      vi.mocked(createArticle).mockResolvedValue({ data: { ...defaultArticle, id: 40 }, message: '' })
+      vi.mocked(fetchArticle).mockResolvedValue({ ...defaultArticle, id: 40, title: '新文章' })
+      const wrapper = await mountView('/articles/new')
+      await wrapper.get('input').setValue('新文章')
+      await wrapper.get('textarea').setValue('內文')
+      await saveDraft(wrapper)
+      expect(vi.mocked(createArticle).mock.calls[0]?.[0]).toMatchObject({ type: 3, title: '新文章' })
+      expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/articles/40/edit')
+      expect(vi.mocked(fetchArticle).mock.calls).toEqual([[40]])
       wrapper.unmount()
     })
   })

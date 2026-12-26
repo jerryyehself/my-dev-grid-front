@@ -22,6 +22,7 @@ import { leaveNotice } from './techniqueState'
 import {
   isDefiniteRejection,
   isVersionPair,
+  linkEnds,
   linkName,
   linkType,
   predicateLabel,
@@ -476,7 +477,7 @@ const rowKey = (link: MergeLink) => `${link.source}-${link.id}`
               <router-link
                 v-else
                 class="ta-link"
-                :to="{ name: 'article-editor', params: { id: c.link.subject_id } }"
+                :to="{ name: 'article-editor', params: { id: linkEnds(c.link).other.id } }"
               >
                 編輯文章
               </router-link>

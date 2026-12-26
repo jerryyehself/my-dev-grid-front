@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 文章管理清單。依設計稿 artifact MxnbUbQypR2ZQdZugRGxCi 的 ArticleList artboard 實作。
 //
-// D-56（登入）落地後，這裡第一次真的接上 /api/documentations——「新增文章」
+// D-56（登入）落地後，這裡第一次真的接上後端——「新增文章」
 // 連去 /articles/new，刪除真的打 DELETE，狀態欄位改讀後端 status（1=已發布，
 // 其餘=草稿）。標籤篩選拿掉了：tags 是編輯頁的本地暫存欄位（見 src/api/articles.ts
 // 檔頭註解），後端沒有這張表，清單本來就沒有真標籤可以篩。

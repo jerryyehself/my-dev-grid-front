@@ -10,7 +10,7 @@ import {
   setLinkPredicate,
   type TechniqueLink,
 } from './techniqueApi'
-import { articleLink, projectLink, RELATIONS, technique } from './techniqueFixtures'
+import { articleLink, movedArticleLink, projectLink, RELATIONS, technique } from './techniqueFixtures'
 import { mountAt } from './techniqueTestMount'
 
 vi.mock('@/api/techniques', () => ({ fetchTechniques: vi.fn() }))
@@ -71,6 +71,21 @@ describe('TechniqueDetailView 內容', () => {
     expect(v.text()).toContain('也連到 Vue 3，專案頁只顯示 Vue 3')
     expect(v.text()).toContain('同名的還有：Vue 3')
     expect(v.text()).not.toContain('官方文件和其他技術只列出來')
+  })
+
+  it('它應該讓文章連到那篇的編輯頁，搬過的（技術在主詞）跟還沒搬的都一樣', async () => {
+    // 兩種來自不同的連結表，連結自己的 id 可能相同
+    links = [articleLink(12, 13, '沒搬的', 1), movedArticleLink(12, 25, '搬過的', 1)]
+    const v = await mountAt('/admin/techniques/1')
+    expect(v.text()).toContain('文章 · 2')
+    expect(v.text()).toContain('專案 · 0')
+    const rows = v.wrapper
+      .findAll('a[href$="/edit"]')
+      .map((a) => [a.attributes('aria-label'), a.attributes('href')])
+    expect(rows).toEqual([
+      ['編輯文章 沒搬的', '/articles/13/edit'],
+      ['編輯文章 搬過的', '/articles/25/edit'],
+    ])
   })
 
   it.each([
