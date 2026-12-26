@@ -54,8 +54,10 @@ export interface SourceItem {
   status: SourceStatus
   /** 站上目前標題、日期與內文的版本（64 位小寫十六進位）；只有 conflict 有，其他是 null。覆蓋時要原樣帶回 expected_site_version。 */
   site_version: string | null
-  /** 已連結（或標題相同、可能對應）的站上文章。 */
+  /** 已連結（或標題相同、可能對應）的站上文件；文章換過編號時不是目前的編號，連結與比對一律用 article_id。 */
   documentation_id: number | null
+  /** 上面那筆文件對應的文章目前的編號；沒有對應，或對到的文件不是文章時是 null。 */
+  article_id: number | null
   /** 對應文章是否已發布；沒有對應或已刪除是 null。 */
   published: boolean | null
   reason: string | null
@@ -76,8 +78,8 @@ export interface ImportRequestItem {
   key: string
   expected_blob_sha: string
   action: ImportAction
-  /** 只有 link 要帶。 */
-  documentation_id?: number
+  /** 只有 link 要帶：要連結的文章目前的編號。 */
+  article_id?: number
   /** 對 conflict 的 update 設成 true 才會覆蓋站上的修改。 */
   overwrite_site_edits?: boolean
   /** 覆蓋站上的修改時必帶：清單項目的 site_version。站上在列出清單之後又改過，後端回 409。 */
@@ -95,6 +97,8 @@ export interface ImportResultItem {
   key: string
   action: ImportAction
   documentation_id: number
+  /** 文章目前的編號；連結的文件不是文章時是 null。 */
+  article_id: number | null
   title: string
   published: boolean
   warnings: SourceWarning[]

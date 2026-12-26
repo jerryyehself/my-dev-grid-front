@@ -165,7 +165,7 @@
 </template>
 
 <script setup lang="ts">
-// 文章詳情頁。D-56 落地後第一次真的接上 /api/documentations——之前這裡讀的是
+// 文章詳情頁。D-56 落地後第一次真的接上後端——之前這裡讀的是
 // src/data/articles.ts 的假資料，訪客看到的內容跟後台編輯器完全斷開。
 //
 // 上一篇/下一篇：改用真的文章清單算相鄰位置，只在「已發布」的子集合裡找——
@@ -197,6 +197,7 @@ import { STICKY_TOP_PX } from '@/layouts/stickyOffset'
 import { pageTitleOverride } from '@/siteMeta'
 import { BYLINE, LOADING_TEXT } from '@/copy/common'
 import { hasArticleMindmap } from './mindmap/articleMindmapSource'
+import { useArticleIdRedirect } from './useArticleIdRedirect'
 
 const ArticleMindmapPanel = defineAsyncComponent(
   () => import('./mindmap/ArticleMindmapPanel.vue'),
@@ -204,6 +205,7 @@ const ArticleMindmapPanel = defineAsyncComponent(
 
 const route = useRoute()
 const articleId = computed(() => Number(route.params.id))
+const replaceArticleId = useArticleIdRedirect('article-detail')
 
 const article = ref<ArticleDto | null>(null)
 const publishedList = ref<ArticleDto[]>([])
@@ -216,9 +218,13 @@ const fallbackError = ref<string | null>(null)
 // 同一個元件會在文章之間重用（換 id 不重建），也可能在重試時重疊：只有最後一次發出的請求可以寫畫面，
 // 較早發出、較晚回來的結果丟掉，不然舊文章會蓋過新文章（或舊的失敗蓋過新的內文）
 let latestLoad = 0
+/** 已經載入的這一篇目前的編號。網址從舊編號換過來時 articleId 會變，但不用再抓一次 */
+let loadedId: number | null = null
 
 async function load() {
   const thisLoad = ++latestLoad
+  const requestedId = articleId.value
+  loadedId = null
   ready.value = false
   loadError.value = null
   notFound.value = false
@@ -229,9 +235,13 @@ async function load() {
     // 會被 fetchArticleOrDemo 丟出來，走進下面的 catch：404 顯示找不到，其他（5xx、斷線，而且
     // 示範資料裡也沒有這個 id）顯示載入失敗，不會生一篇假的。
     const [{ article: a, loadError: articleError }, { articles: all, loadError: listError }] = await Promise.all([
-      fetchArticleOrDemo(articleId.value),
+      fetchArticleOrDemo(requestedId),
       fetchArticlesOrDemo(),
     ])
+    if (thisLoad !== latestLoad) return
+    // 先換網址再顯示內容：App.vue 在網址變動時會清掉分頁標題，反過來做標題會不見
+    loadedId = a.id
+    await replaceArticleId(requestedId, a.id)
     if (thisLoad !== latestLoad) return
     article.value = a
     // 排序要跟文章列表一致（日期由新到舊），上一篇／下一篇才對得上列表看到的順序（方向見 adjacentArticles.ts）
@@ -244,7 +254,13 @@ async function load() {
     else loadError.value = describeLoadError(e)
   }
 }
-watch(articleId, load, { immediate: true })
+watch(
+  articleId,
+  (id) => {
+    if (id !== loadedId) load()
+  },
+  { immediate: true },
+)
 
 const tags = computed(() => {
   if (!article.value) return []

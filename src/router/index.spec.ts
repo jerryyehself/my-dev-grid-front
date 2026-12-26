@@ -36,6 +36,10 @@ describe.each([
   ['/ontology/scopes/1', 'ontology-scope'],
   ['/ontology/relations', 'ontology-relations'],
   ['/ontology/relations/1', 'ontology-relation'],
+  // 技術管理三頁讀得到草稿與不公開的專案，同樣要登入
+  ['/admin/techniques', 'technique-list'],
+  ['/admin/techniques/1', 'technique-detail'],
+  ['/admin/techniques/1/merge', 'technique-merge'],
 ])('router：%s', (path, name) => {
   beforeEach(async () => {
     setActivePinia(createPinia())
