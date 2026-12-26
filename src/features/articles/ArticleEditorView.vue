@@ -14,9 +14,8 @@
 // 由內文的「插入腳註」按鈕幫忙產生，文章頁（MarkdownBody）在寬螢幕顯示成旁注。
 // 腳註本來就寫在 body 裡，所以跟著 body 一起存，不像以前的本地邊註會消失。
 //
-// 本體論上的定位（D-40）：一篇文章就是一筆 Documentation，預設分類號掛
-// post（0030），而不是現有那 5 筆的 sourcesite（0010，外部官方文件）——但
-// 這頁的分類號選單本來就開放選任何 0000 底下的子分類，不是寫死成 post。
+// 本體論上的定位：文章存成文件（post，0030）或搬過之後存成作品（work，2010），由後端決定，
+// 這頁兩種都編輯。寫入端點只收 post，所以分類號選單只列 post，不能把文章改成別種資料。
 // 所有圖譜連結都必須帶述詞，因為三張 pivot 表與 entity_relations 都有
 // relation_id——只存對象不存述詞，這個圖譜就退化成一般的標籤系統了。
 import { computed, ref, watch } from 'vue'
@@ -34,6 +33,7 @@ import GraphLinkPicker from './GraphLinkPicker.vue'
 import { describeFieldError, isFieldErrorShownInPlace } from './fieldErrorMessage'
 import { insertFootnote } from './insertFootnote'
 import { useArticleIdRedirect } from './useArticleIdRedirect'
+import { otherArticleId } from '@/data/articleIds'
 import MarkdownBody from '@/components/markdown/MarkdownBody.vue'
 import { ApiValidationError } from '@/api/client'
 import { createArticle, fetchArticle, updateArticle, type ArticleRelationDto } from '@/api/articles'
@@ -58,6 +58,8 @@ interface DraftLink {
   entity: EntityOption
   predicate: string
   reverse: string
+  /** 資料存的是「對象 述詞 這篇文章」，predicate 是從對象念過來的那一條 */
+  fromEntity?: boolean
 }
 
 const FAMILY_HEADING: Record<EntityFamily, string> = {
@@ -119,6 +121,8 @@ function toDraftLink(
     entity: { id: item.id, title: item.title, scope: null },
     predicate: rel?.name ?? '（找不到述詞）',
     reverse: reverseRel?.name ?? '（找不到反向述詞）',
+    // 搬過的文章，技術連結固定以技術為主詞。述詞的分類號前兩碼是主詞、受詞的類別，1 是技術
+    fromEntity: family === 'technique' && rel?.full_call_number?.startsWith('1'),
   }
 }
 
@@ -176,7 +180,13 @@ watch(
   () => route.fullPath,
   () => {
     // 還是同一篇（從舊編號換過來、只改了 #段落）：不重抓，不然會蓋掉還沒存的內容
-    if (loadedId === null || editingId.value !== loadedId) load()
+    const id = editingId.value
+    if (loadedId === null || id === null) load()
+    else if (id !== loadedId) {
+      // 載入時使用者正要去別頁、那一頁卻沒打開，網址會停在舊編號：還是同一篇，只補換網址
+      if (otherArticleId(id) === loadedId) replaceArticleId(id, loadedId)
+      else load()
+    }
   },
   { immediate: true },
 )
@@ -764,14 +774,14 @@ const publish = () => saveWithStatus(true)
                 <span
                   class="font-mono text-[10px] tracking-[0.08em] text-(--text-accent) border border-(--border-shelf) rounded-full px-2.5 py-0.5 bg-(--bg-paper-light)"
                 >
-                  {{ link.predicate }}
+                  {{ link.fromEntity ? link.reverse : link.predicate }}
                 </span>
               </div>
               <BaseHint v-if="linkErrors.get(link)" tone="error" role="alert" class="block">
                 {{ linkErrors.get(link) }}
               </BaseHint>
               <BaseHint dim class="block leading-5">
-                反向：{{ link.entity.title }} {{ link.reverse }} 這篇文章 · {{ storageTargetOf(link.family) }}
+                反向：{{ link.entity.title }} {{ link.fromEntity ? link.predicate : link.reverse }} 這篇文章 · {{ storageTargetOf(link.family) }}
               </BaseHint>
             </div>
           </div>

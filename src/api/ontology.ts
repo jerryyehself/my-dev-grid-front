@@ -31,6 +31,8 @@ export interface RelationDto {
   id: number
   name: string
   reverse_id: number | null
+  /** 前兩碼是主詞、受詞的類別：0 文件、1 技術、2 實作（見 deriveRelationClassNumber） */
+  full_call_number?: string
 }
 
 /** 挑選器上一列實體所需要的最小資訊，三個族共用同一個形狀。 */
