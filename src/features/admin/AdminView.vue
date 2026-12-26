@@ -11,9 +11,9 @@
 // - 分類：fetchScopeList()（/scopes），分成頂層與子分類
 // - 述詞：fetchRelations()（/relations）
 // - 專案：fetchProjects()（/scopes + /implementations?type=project）
-// - 技術：fetchTechniqueOptions()（/techniques）
-// 專案與技術是後端從 GitHub 自動同步的，站上沒有編輯頁。技術只顯示數字；專案多一個開關，
-// 只能切換公開與否（PUT /implementations/{id}），其他欄位不能改。
+// - 技術：fetchTechniques()（/techniques），分成啟用中與已停用
+// 專案與技術是後端從 GitHub 自動同步的，沒有新增頁。技術有清單頁（改述詞、停用、合併，見
+// features/techniques）；專案只有一個開關，切換公開與否（PUT /implementations/{id}），其他欄位不能改。
 // 專案清單跟計數是同一次 fetchProjects()：登入時後端連不公開的專案也回，每筆帶 is_visible。
 //
 // 開關是先切、再送、失敗就還原：畫面立刻跟著手動，PUT 失敗時切回原狀，並在那一列下方寫出錯誤。
@@ -25,7 +25,8 @@ import { computed, reactive, ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { ApiHttpError, ApiRequestError, ApiValidationError } from '@/api/client'
 import { fetchArticles } from '@/api/articles'
-import { fetchRelations, fetchScopeList, fetchTechniqueOptions } from '@/api/ontology'
+import { fetchRelations, fetchScopeList } from '@/api/ontology'
+import { fetchTechniques } from '@/api/techniques'
 import { fetchProjects, setProjectVisibility } from '@/api/projects'
 import BaseButton from '@/components/BaseButton.vue'
 import BaseEyebrow from '@/components/BaseEyebrow.vue'
@@ -49,7 +50,7 @@ const counts = reactive({
   scopes: initial<{ top: number; child: number }>(),
   relations: initial<number>(),
   projects: initial<number>(),
-  techniques: initial<number>(),
+  techniques: initial<{ active: number; deprecated: number }>(),
 })
 
 /** 專案一區的一列：開關的目前值，加上送出中與失敗訊息（只屬於這一列）。 */
@@ -146,7 +147,11 @@ track('projects', async () => {
   projectRows.value = list.map((p) => ({ id: p.id, title: p.title, isVisible: p.isVisible ?? true, saving: false, error: null }))
   return list.length
 })
-track('techniques', async () => (await fetchTechniqueOptions()).length)
+track('techniques', async () => {
+  const list = await fetchTechniques()
+  const deprecated = list.filter((t) => t.deprecated).length
+  return { active: list.length - deprecated, deprecated }
+})
 
 const failures = computed(() =>
   (Object.keys(LABEL) as CountKey[])
@@ -154,7 +159,7 @@ const failures = computed(() =>
     .map((k) => `${LABEL[k]}：${counts[k].error}`),
 )
 
-/** 可以動手改的三類，一類一列：名稱、計數、清單頁、新增頁。 */
+/** 可以動手改的幾類，一類一列：名稱、計數、清單頁、新增頁（技術由同步建立，沒有新增）。 */
 interface EditableRow {
   id: string
   title: string
@@ -163,7 +168,7 @@ interface EditableRow {
   list: { to: RouteLocationRaw; label: string }
   /** 只有文章有：從來源 repo 匯入。 */
   extra?: { to: RouteLocationRaw; label: string }
-  create: { to: RouteLocationRaw; label: string }
+  create?: { to: RouteLocationRaw; label: string }
 }
 
 const editableRows = computed<EditableRow[]>(() => [
@@ -198,6 +203,16 @@ const editableRows = computed<EditableRow[]>(() => [
     list: { to: { name: 'ontology-relations' }, label: '述詞一覽' },
     create: { to: { name: 'ontology-relation-new' }, label: '新增述詞' },
   },
+  {
+    id: 'techniques',
+    title: '技術',
+    busy: counts.techniques.status === 'loading',
+    stats: [
+      { label: '啟用中', value: show(counts.techniques, (v) => v.active) },
+      { label: '已停用', value: show(counts.techniques, (v) => v.deprecated) },
+    ],
+    list: { to: { name: 'technique-list' }, label: '技術一覽' },
+  },
 ])
 
 /** 一格數字的顯示：載入中「…」、失敗「—」，不拿 0 頂替（0 是真的有意義的值）。 */
@@ -224,7 +239,7 @@ function show<T>(state: CountState<T>, pick: (v: T) => number): string {
       計數載入失敗（連結不受影響）：{{ failures.join('；') }}
     </div>
 
-    <!-- 可編輯的三類。清單樣式跟文章管理頁一致：一個框、細線分隔，不用一格一格的卡片陰影 -->
+    <!-- 可編輯的幾類。清單樣式跟文章管理頁一致：一個框、細線分隔，不用一格一格的卡片陰影 -->
     <div class="border border-(--border-shelf) rounded-[6px] bg-(--bg-paper-light) overflow-hidden">
       <section
         v-for="row in editableRows"
@@ -247,7 +262,7 @@ function show<T>(state: CountState<T>, pick: (v: T) => number): string {
           <router-link v-if="row.extra" :to="row.extra.to">
             <BaseButton variant="ghost">{{ row.extra.label }}</BaseButton>
           </router-link>
-          <router-link :to="row.create.to">
+          <router-link v-if="row.create" :to="row.create.to">
             <BaseButton variant="primary">{{ row.create.label }}</BaseButton>
           </router-link>
         </div>
@@ -286,25 +301,6 @@ function show<T>(state: CountState<T>, pick: (v: T) => number): string {
         </li>
       </ul>
       <BaseHint v-if="projectsHint" class="px-4 sm:px-5 py-4">{{ projectsHint }}</BaseHint>
-    </section>
-
-    <!-- 自動同步、沒有編輯入口的技術：只有數字。用虛線框跟上面「可以動手改」的實線框分開，
-         同 BaseButton add 變體的語彙——虛線＝這裡不是一般的可編輯項目 -->
-    <section
-      class="border border-dashed border-(--border-shelf) rounded-[6px] px-4 sm:px-5 py-4 flex flex-col gap-2"
-      aria-labelledby="admin-synced"
-    >
-      <h2 id="admin-synced" class="m-0 text-(length:--type-label-size) tracking-[0.05em] font-bold text-(--text-ink-muted)">
-        從 GitHub 自動同步
-      </h2>
-      <div class="flex flex-wrap gap-x-6 gap-y-1 text-(length:--type-label-size) text-(--text-ink-body)">
-        <span :aria-busy="counts.techniques.status === 'loading'">
-          技術 <span class="font-mono tabular-nums font-bold">{{ show(counts.techniques, (v) => v) }}</span>
-        </span>
-      </div>
-      <BaseHint class="leading-[1.8]">
-        專案與技術由後端從 GitHub repo 自動同步，站上不提供編輯（專案只能切換公開與否，在上面）。
-      </BaseHint>
     </section>
   </div>
 </template>

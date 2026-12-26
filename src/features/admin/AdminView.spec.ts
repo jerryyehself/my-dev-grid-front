@@ -3,15 +3,16 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import AdminView from './AdminView.vue'
 import { ApiHttpError, ApiRequestError, ApiValidationError } from '@/api/client'
 import { fetchArticles } from '@/api/articles'
-import { fetchRelations, fetchScopeList, fetchTechniqueOptions } from '@/api/ontology'
+import { fetchRelations, fetchScopeList } from '@/api/ontology'
+import { fetchTechniques, type Technique } from '@/api/techniques'
 import { fetchProjects, setProjectVisibility, type Project } from '@/api/projects'
 
 vi.mock('@/api/articles', () => ({ fetchArticles: vi.fn() }))
 vi.mock('@/api/ontology', () => ({
   fetchRelations: vi.fn(),
   fetchScopeList: vi.fn(),
-  fetchTechniqueOptions: vi.fn(),
 }))
+vi.mock('@/api/techniques', () => ({ fetchTechniques: vi.fn() }))
 vi.mock('@/api/projects', () => ({ fetchProjects: vi.fn(), setProjectVisibility: vi.fn() }))
 
 function project(id: string, title: string, isVisible?: boolean): Project {
@@ -25,7 +26,7 @@ async function mountView(projects: Project[] | Error = PROJECTS) {
   vi.mocked(fetchArticles).mockResolvedValue([])
   vi.mocked(fetchScopeList).mockResolvedValue([])
   vi.mocked(fetchRelations).mockResolvedValue([])
-  vi.mocked(fetchTechniqueOptions).mockResolvedValue([])
+  vi.mocked(fetchTechniques).mockResolvedValue([])
   if (projects instanceof Error) vi.mocked(fetchProjects).mockRejectedValue(projects)
   else vi.mocked(fetchProjects).mockResolvedValue(projects)
   const wrapper = mount(AdminView, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
@@ -184,5 +185,32 @@ describe('AdminView 專案一區', () => {
 
     expect(w.findAll('button[role="switch"]')).toHaveLength(0)
     expect(projectSection(w).text()).toContain('目前沒有專案')
+  })
+})
+
+describe('AdminView 技術一列', () => {
+  const technique = (id: number, deprecated: boolean) => ({ id, deprecated }) as Technique
+  const row = (w: VueWrapper) => w.get('section[aria-labelledby="admin-techniques"]')
+
+  async function mountWith(list: Technique[]) {
+    vi.mocked(fetchArticles).mockResolvedValue([])
+    vi.mocked(fetchScopeList).mockResolvedValue([])
+    vi.mocked(fetchRelations).mockResolvedValue([])
+    vi.mocked(fetchProjects).mockResolvedValue([])
+    vi.mocked(fetchTechniques).mockResolvedValue(list)
+    const wrapper = mount(AdminView, {
+      global: { stubs: { RouterLink: { props: ['to'], template: '<a :data-to="to.name"><slot /></a>' } } },
+    })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('它應該分開數啟用中與已停用，只給清單入口、沒有新增', async () => {
+    const w = await mountWith([technique(1, false), technique(2, true), technique(3, false)])
+
+    const text = row(w).text().replace(/\s+/g, ' ')
+    expect(text).toContain('啟用中 2')
+    expect(text).toContain('已停用 1')
+    expect(row(w).findAll('a').map((a) => a.attributes('data-to'))).toEqual(['technique-list'])
   })
 })
