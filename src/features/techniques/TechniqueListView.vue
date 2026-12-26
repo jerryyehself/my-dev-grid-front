@@ -143,10 +143,10 @@ function clearFilters() {
           <div class="ta-meta">
             <span>{{ t.category }}　類號 {{ t.classNumber }}</span>
             <span
-              ><i>專案 </i><span class="ta-num">{{ t.projectCount }}</span></span
+              ><i class="md:sr-only">專案 </i><span class="ta-num">{{ t.projectCount }}</span></span
             >
             <span
-              ><i>文章 </i><span class="ta-num">{{ t.articleCount }}</span></span
+              ><i class="md:sr-only">文章 </i><span class="ta-num">{{ t.articleCount }}</span></span
             >
           </div>
           <span class="ta-status"><TechniqueStatusTag :deprecated="t.deprecated" /></span>

@@ -143,9 +143,20 @@ describe('TechniqueDetailView 改述詞', () => {
       new ApiValidationError({ relation_id: '分類不符。' }),
       '沒有儲存：分類不符。這一條維持「關於」。',
     ],
-    [new ApiRequestError(500, '/x', 'PATCH'), '沒有儲存：伺服器錯誤（500）。這一條維持「關於」。'],
-    [new TypeError('Failed to fetch'), '沒有儲存：連不上網路。這一條維持「關於」。'],
-  ])('它應該在寫入失敗時照重讀結果說沒有儲存：%s', async (error, message) => {
+    [new ApiRequestError(409, '/x', 'PATCH'), '沒有儲存：請求失敗（409）。這一條維持「關於」。'],
+    [
+      new ApiRequestError(500, '/x', 'PATCH'),
+      '不確定有沒有儲存成功：伺服器錯誤（500）。剛重新讀到的這一條是「關於」。重新整理頁面確認。',
+    ],
+    [
+      new ApiRequestError(504, '/x', 'PATCH'),
+      '不確定有沒有儲存成功：回應逾時（504）。剛重新讀到的這一條是「關於」。重新整理頁面確認。',
+    ],
+    [
+      new TypeError('Failed to fetch'),
+      '不確定有沒有儲存成功：連不上網路。剛重新讀到的這一條是「關於」。重新整理頁面確認。',
+    ],
+  ])('它應該只在後端明確拒絕時說沒有儲存：%s', async (error, message) => {
     vi.mocked(setLinkPredicate).mockRejectedValue(error)
     const v = await mountAt('/admin/techniques/1')
     await openEditor(v, 11, 4)
@@ -172,7 +183,7 @@ describe('TechniqueDetailView 改述詞', () => {
     await v.click('儲存')
     expect(v.wrapper.find('.ta-saved').exists()).toBe(false)
     expect(v.wrapper.get('#predicate-error').text()).toBe(
-      '沒有儲存：連不上網路。這一條維持「關於」。',
+      '不確定有沒有儲存成功：連不上網路。剛重新讀到的這一條是「關於」。重新整理頁面確認。',
     )
   })
 
@@ -225,6 +236,15 @@ describe('TechniqueDetailView 改述詞', () => {
   })
 })
 
+/** 按確認面板裡的「停用」 */
+async function confirmOff(v: Awaited<ReturnType<typeof mountAt>>) {
+  await v.wrapper
+    .findAll('.ta-form button')
+    .find((b) => b.text() === '停用')!
+    .trigger('click')
+  await flushPromises()
+}
+
 describe('TechniqueDetailView 停用與取消停用', () => {
   const updated = (deprecated: boolean) => ({
     ...list[0]!,
@@ -261,19 +281,65 @@ describe('TechniqueDetailView 停用與取消停用', () => {
   })
 
   it.each([
-    { refetch: true, message: '沒有停用成功：伺服器錯誤（500）。資料沒有變，過一會兒再試一次。' },
-    { refetch: false, message: '不確定有沒有停用成功：伺服器錯誤（500）。重新整理頁面確認。' },
-  ])('它應該在停用失敗時照重讀得到與否說明（重讀 $refetch）', async ({ refetch, message }) => {
-    vi.mocked(setDeprecated).mockRejectedValue(new ApiRequestError(500, '/x', 'PATCH'))
+    {
+      status: 403,
+      refetch: true,
+      message: '沒有停用成功：請求失敗（403）。資料沒有變，過一會兒再試一次。',
+    },
+    {
+      status: 500,
+      refetch: true,
+      message:
+        '不確定有沒有停用成功：伺服器錯誤（500）。剛重新讀到的還是「啟用中」，過一會兒重新整理頁面確認。',
+    },
+    {
+      status: 500,
+      refetch: false,
+      message: '不確定有沒有停用成功：伺服器錯誤（500）。重新整理頁面確認。',
+    },
+  ])(
+    '它應該在停用失敗時只在明確拒絕時說資料沒有變（$status，重讀 $refetch）',
+    async ({ status, refetch, message }) => {
+      vi.mocked(setDeprecated).mockRejectedValue(new ApiRequestError(status, '/x', 'PATCH'))
+      const v = await mountAt('/admin/techniques/1')
+      await v.click('停用')
+      if (!refetch) vi.mocked(fetchTechniques).mockRejectedValue(new TypeError('Failed to fetch'))
+      await confirmOff(v)
+      expect(v.wrapper.get('.ta-form .ta-err').text()).toBe(message)
+    },
+  )
+
+  it('它應該在取消停用斷線時說不確定，並寫出重讀到的狀態', async () => {
+    list = [updated(true), list[1]!]
+    vi.mocked(setDeprecated).mockRejectedValue(new TypeError('Failed to fetch'))
+    const v = await mountAt('/admin/techniques/1')
+    await v.click('取消停用')
+    await v.click('取消停用')
+    expect(v.wrapper.get('.ta-form .ta-err').text()).toBe(
+      '不確定有沒有取消停用成功：連不上網路。剛重新讀到的還是「已停用」，過一會兒重新整理頁面確認。',
+    )
+  })
+
+  it('它應該在停用回了錯誤、重讀發現已停用時算成功', async () => {
+    vi.mocked(setDeprecated).mockImplementation(async () => {
+      list = [updated(true), list[1]!]
+      throw new ApiRequestError(504, '/x', 'PATCH')
+    })
     const v = await mountAt('/admin/techniques/1')
     await v.click('停用')
-    if (!refetch) vi.mocked(fetchTechniques).mockRejectedValue(new TypeError('Failed to fetch'))
-    await v.wrapper
-      .findAll('.ta-form button')
-      .find((b) => b.text() === '停用')!
-      .trigger('click')
-    await flushPromises()
-    expect(v.wrapper.get('.ta-form .ta-err').text()).toBe(message)
+    await confirmOff(v)
+    expect(v.wrapper.get('.ta-ok').text()).toBe('Vue 已停用。')
+  })
+
+  it('它應該在停用回了成功、重讀卻還是啟用中時不算成功', async () => {
+    vi.mocked(setDeprecated).mockResolvedValue(updated(true))
+    const v = await mountAt('/admin/techniques/1')
+    await v.click('停用')
+    await confirmOff(v)
+    expect(v.wrapper.find('.ta-ok').exists()).toBe(false)
+    expect(v.wrapper.get('.ta-form .ta-err').text()).toBe(
+      '不確定有沒有停用成功：後端回應的結果和預期不同。剛重新讀到的還是「啟用中」，過一會兒重新整理頁面確認。',
+    )
   })
 
   it('它應該在寫入成功但重讀失敗時照寫入的回應畫', async () => {
@@ -307,4 +373,74 @@ describe('TechniqueDetailView 停用與取消停用', () => {
     expect(setDeprecated).toHaveBeenCalledWith(1, false)
     expect(v.text()).toContain('tailwind 已取消停用。')
   })
+})
+
+describe('TechniqueDetailView 換頁之後才回來的回應', () => {
+  function later<T>() {
+    let resolve!: (value: T) => void
+    const promise = new Promise<T>((done) => (resolve = done))
+    return { promise, resolve }
+  }
+  const goto2 = async (v: Awaited<ReturnType<typeof mountAt>>) => {
+    await v.router.push('/admin/techniques/2')
+    await flushPromises()
+  }
+
+  it('它應該丟掉前一個技術晚到的讀取', async () => {
+    const first = later<TechniqueLink[]>()
+    vi.mocked(fetchTechniqueLinks).mockReturnValueOnce(first.promise)
+    const v = await mountAt('/admin/techniques/1')
+    links = []
+    await goto2(v)
+    first.resolve([projectLink(10, 1, 100, 'front')])
+    await flushPromises()
+    expect(v.text()).toContain('專案 · 0')
+  })
+
+  it('它應該丟掉寫入後晚到的重讀', async () => {
+    vi.mocked(setLinkPredicate).mockResolvedValue()
+    const v = await mountAt('/admin/techniques/1')
+    await openEditor(v, 11, 4)
+    const reread = later<TechniqueLink[]>()
+    vi.mocked(fetchTechniqueLinks).mockReturnValueOnce(reread.promise)
+    await v.click('儲存')
+    links = []
+    await goto2(v)
+    reread.resolve([projectLink(10, 1, 100, 'front')])
+    await flushPromises()
+    expect(v.text()).toContain('專案 · 0')
+  })
+
+  it('它應該在寫入晚到時不動現在這一頁打開的編輯', async () => {
+    const write = later<void>()
+    vi.mocked(setLinkPredicate).mockReturnValue(write.promise)
+    const v = await mountAt('/admin/techniques/1')
+    await openEditor(v, 11, 4)
+    await v.click('儲存')
+    await goto2(v)
+    await v.wrapper.get('[data-edit="10"]').trigger('click')
+    write.resolve()
+    await flushPromises()
+    expect(v.wrapper.find('.ta-editor').exists()).toBe(true)
+  })
+
+  it.each(['成功', '失敗'])(
+    '它應該在停用晚到時不在另一個技術的頁面報成功（寫入%s）',
+    async (outcome) => {
+      list = [list[0]!, { ...list[1]!, deprecated: true }]
+      const write = later<void>()
+      vi.mocked(setDeprecated).mockImplementation(async () => {
+        await write.promise
+        if (outcome === '失敗') throw new TypeError('Failed to fetch')
+        return { ...list[0]!, deprecated: true }
+      })
+      const v = await mountAt('/admin/techniques/1')
+      await v.click('停用')
+      await confirmOff(v)
+      await goto2(v)
+      write.resolve()
+      await flushPromises()
+      expect(v.wrapper.find('.ta-ok').exists()).toBe(false)
+    },
+  )
 })

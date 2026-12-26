@@ -356,9 +356,6 @@
     .ta-list .ta-meta {
       display: contents;
     }
-    .ta-list .ta-meta i {
-      display: none;
-    }
     .ta-list .ta-meta > span {
       grid-row: 1;
     }

@@ -4,10 +4,12 @@ import {
   ApiRequestError,
   ApiValidationError,
   AuthRefreshUnavailableError,
+  AuthSessionChangedError,
 } from '@/api/client'
 import type { MergeConflict } from './techniqueApi'
 import { articleLink, projectLink, technique } from './techniqueFixtures'
 import {
+  isDefiniteRejection,
   isVersionPair,
   linkName,
   linksByKind,
@@ -164,5 +166,24 @@ describe('writeFailureReason', () => {
     [null, '原因不明'],
   ])('它應該把 %s 講成白話', (error, reason) => {
     expect(writeFailureReason(error)).toBe(reason)
+  })
+})
+
+describe('isDefiniteRejection', () => {
+  it.each([
+    ['422', new ApiValidationError({}), true],
+    ['403', new ApiRequestError(403, '/x', 'PATCH'), true],
+    ['404', new ApiHttpError(404, '/x'), true],
+    ['429', new ApiRequestError(429, '/x', 'PATCH'), true],
+    ['401 後換發失敗', new AuthRefreshUnavailableError(), true],
+    ['401 後登入狀態換了', new AuthSessionChangedError(), true],
+    ['408', new ApiRequestError(408, '/x', 'PATCH'), false],
+    ['500', new ApiRequestError(500, '/x', 'PATCH'), false],
+    ['504', new ApiRequestError(504, '/x', 'PATCH'), false],
+    ['斷線', new TypeError('Failed to fetch'), false],
+    ['回應讀不懂', new SyntaxError('Unexpected token'), false],
+    ['沒有錯誤', null, false],
+  ])('它應該分得出 %s 有沒有明確拒絕', (name, error, expected) => {
+    expect(isDefiniteRejection(error), name).toBe(expected)
   })
 })

@@ -1,6 +1,19 @@
-import { ApiValidationError, ApiRequestError, ApiHttpError, describeLoadError } from '@/api/client'
+import {
+  ApiValidationError,
+  ApiRequestError,
+  AuthRefreshUnavailableError,
+  AuthSessionChangedError,
+  ApiHttpError,
+  describeLoadError,
+} from '@/api/client'
 import type { Technique } from '@/api/techniques'
-import type { LinkKind, MergeConflict, MergeLink, TechniqueLink } from './techniqueApi'
+import type {
+  LinkKind,
+  MergeConflict,
+  MergePreview,
+  MergeLink,
+  TechniqueLink,
+} from './techniqueApi'
 
 // 技術管理畫面的文字與判斷（純函式）。
 
@@ -172,6 +185,32 @@ export function writeFailureReason(e: unknown): string {
   }
   if (e instanceof TypeError) return describeLoadError(e)
   return e instanceof Error && /[一-鿿]/.test(e.message) ? e.message : '原因不明'
+}
+
+/**
+ * 後端明確拒絕，可以確定什麼都沒改：4xx（408 逾時除外），以及收到 401 之後才丟的登入錯誤。
+ * 斷線、逾時、5xx 時寫入可能已經生效，不算
+ */
+export function isDefiniteRejection(e: unknown): boolean {
+  if (e instanceof ApiValidationError) return true
+  if (e instanceof AuthRefreshUnavailableError || e instanceof AuthSessionChangedError) return true
+  if (!(e instanceof ApiRequestError || e instanceof ApiHttpError)) return false
+  return e.status >= 400 && e.status < 500 && e.status !== 408
+}
+
+/** 結果不確定時寫在前面的原因。null：後端回了成功，但內容不是要的樣子 */
+export const uncertainReason = (e: unknown) =>
+  e === null ? '後端回應的結果和預期不同' : withoutPeriod(writeFailureReason(e))
+
+/** 送出合併前重讀到的預覽跟畫面上的不一樣時，說明差在哪 */
+export function previewChange(shown: MergePreview, next: MergePreview): string {
+  if (!next.can_merge) return '預覽之後出現了衝突，下面是現在的狀態。'
+  const counts =
+    shown.moved.length !== next.moved.length || shown.removed.length !== next.removed.length
+  const what = counts
+    ? `要搬的連結從 ${shown.moved.length} 條變成 ${next.moved.length} 條，要刪的從 ${shown.removed.length} 條變成 ${next.removed.length} 條`
+    : '連結內容有變動'
+  return `預覽之後${what}。下面是現在的預覽，確認後再按一次。`
 }
 
 /** 接在「：」後面、後面還有句號時用，避免兩個句號 */

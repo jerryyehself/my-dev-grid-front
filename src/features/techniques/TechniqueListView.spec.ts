@@ -56,6 +56,14 @@ describe('TechniqueListView', () => {
     expect(row).toContain('文章 1')
   })
 
+  it('它應該讓桌機的筆數也念得出是專案還是文章', async () => {
+    const v = await mountAt('/admin/techniques')
+    const labels = v.wrapper.findAll('.ta-row')[2]!.findAll('i')
+    expect(labels.map((i) => i.text())).toEqual(['專案', '文章'])
+    // 寬螢幕只在視覺上藏起來，不用 display:none
+    for (const i of labels) expect(i.classes()).toEqual(['md:sr-only'])
+  })
+
   it('它應該照狀態、分類與名稱篩選，清除條件回到全部', async () => {
     const v = await mountAt('/admin/techniques')
     await v.click('已停用 2')

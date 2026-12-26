@@ -20,12 +20,15 @@ import {
 } from './techniqueApi'
 import { leaveNotice } from './techniqueState'
 import {
+  isDefiniteRejection,
   isVersionPair,
   linkName,
   linkType,
   predicateLabel,
+  previewChange,
   splitConflicts,
   techniqueSentence,
+  uncertainReason,
   versionPairReason,
   withoutPeriod,
   writeFailureReason,
@@ -46,7 +49,7 @@ const techniques = ref<Technique[] | null>(null)
 const loadError = ref<string | null>(null)
 const check = ref<Check | null>(null)
 const busy = ref(false)
-/** 按下合併之後沒有成功的說明；換對象就清掉。blocked：後端擋下了，同一個對象不能再送 */
+/** 按下合併之後沒有成功的說明；換對象就清掉。blocked：同一個對象不能再送 */
 const mergeError = ref<{ title: string; message: string; blocked?: boolean } | null>(null)
 
 let alive = true
@@ -165,15 +168,102 @@ function choose(event: Event) {
   router.replace({ query: { into: value } })
 }
 
+const targetGone = (label: string) => `${label} 已經停用或不存在，請在上面的選單改選。`
+
+/** 換上重讀的清單；對象整筆不見了也留著，預覽和原因才不會跟著消失 */
+function showList(list: Technique[], b: Technique) {
+  techniques.value = list.some((t) => t.id === b.id) ? list : [...list, { ...b, deprecated: true }]
+}
+
+/** 來源技術已經在別處停用或合併：回它的單一技術頁，那裡是現在的狀態 */
+function leaveForSource(now: Technique, b: Technique) {
+  const other = techniques.value?.find((t) => t.id === now.replacedById)
+  leaveNotice(
+    now.replacedById === b.id
+      ? `${now.label} 已經合併到 ${b.label}，這次沒有再送出。`
+      : `${now.label} 已經${other ? `合併到 ${other.label}` : '停用'}，沒有合併到 ${b.label}。`,
+  )
+  router.replace({ name: 'technique-detail', params: { id: now.id } })
+}
+
+const notSent = (message: string) => {
+  mergeError.value = { title: '沒有送出合併。', message }
+}
+
+/**
+ * 送出前重讀來源技術和預覽，跟畫面上的一樣才回 true。
+ * 不一樣就不送：畫面換成現在的狀態，並說明差在哪
+ */
+async function stillAsShown(
+  a: Technique,
+  b: Technique,
+  shown: MergePreview,
+  abandoned: () => boolean,
+): Promise<boolean> {
+  const unreadable = (e: unknown) =>
+    `送出前讀不到最新的資料：${withoutPeriod(writeFailureReason(e))}。過一會兒再試一次。`
+  let list: Technique[]
+  try {
+    list = await fetchTechniques()
+  } catch (e) {
+    if (!abandoned()) notSent(unreadable(e))
+    return false
+  }
+  if (abandoned()) return false
+  showList(list, b)
+  const now = list.find((t) => t.id === a.id)
+  // 來源整筆不見了：畫面會顯示「找不到這個技術。」
+  if (!now) return false
+  if (now.deprecated) {
+    leaveForSource(now, b)
+    return false
+  }
+  const target = techniques.value!.find((t) => t.id === b.id)!
+  if (target.deprecated) {
+    mergeError.value = {
+      title: '沒有合併，什麼都沒有改。',
+      message: targetGone(target.label),
+      blocked: true,
+    }
+    return false
+  }
+
+  let next: MergePreview
+  try {
+    next = await fetchMergePreview(a.id, b.id)
+  } catch (e) {
+    if (!(e instanceof ApiHttpError && e.status === 422)) {
+      if (!abandoned()) notSent(unreadable(e))
+      return false
+    }
+    const message = await rejection(e, now, target)
+    if (abandoned()) return false
+    check.value = { status: 'rejected', message }
+    notSent('預覽之後資料變了，下面是現在的狀態。')
+    return false
+  }
+  if (abandoned()) return false
+  if (JSON.stringify(next) === JSON.stringify(shown)) return true
+  check.value = { status: 'ready', preview: next }
+  notSent(previewChange(shown, next))
+  return false
+}
+
 async function confirm() {
   const a = from.value
   const b = into.value
-  if (!a || !b || !preview.value || busy.value || mergeError.value?.blocked) return
+  const shown = preview.value
+  if (!a || !b || !shown || busy.value || mergeError.value?.blocked) return
   const run = generation
-  // 送出後離開這一頁、或換了來源技術：結果不再寫進畫面
+  // 離開這一頁、或換了來源技術：結果不再寫進畫面
   const stale = () => !alive || run !== generation
   busy.value = true
   mergeError.value = null
+  // 送出前連對象換了（例如按上一頁）也不送
+  if (!(await stillAsShown(a, b, shown, () => stale() || into.value?.id !== b.id))) {
+    if (!stale()) busy.value = false
+    return
+  }
   let failure: unknown = null
   let done = false
   try {
@@ -183,16 +273,14 @@ async function confirm() {
     failure = e
   }
   let fresh = false
+  let now: Technique | undefined
   if (!done) {
     try {
       const list = await fetchTechniques()
       if (stale()) return
       fresh = true
-      // 對象整筆不見了也留在清單上，預覽和原因才不會跟著消失
-      techniques.value = list.some((t) => t.id === b.id)
-        ? list
-        : [...list, { ...b, deprecated: true }]
-      const now = list.find((t) => t.id === a.id)
+      showList(list, b)
+      now = list.find((t) => t.id === a.id)
       done = Boolean(now?.deprecated && now.replacedById === b.id)
     } catch {
       // 讀不到就當不確定
@@ -204,20 +292,35 @@ async function confirm() {
     router.push({ name: 'technique-detail', params: { id: b.id } })
     return
   }
-  busy.value = false
-  if (failure instanceof ApiValidationError) {
-    // 預覽留在畫面上，按鈕停用；原因後面接下一步要做什麼
+  if (now?.deprecated) {
+    leaveForSource(now, b)
+    return
+  }
+  if (isDefiniteRejection(failure)) {
+    busy.value = false
+    // 422：預覽留在畫面上，按鈕停用；原因後面接下一步要做什麼
+    const invalid = failure instanceof ApiValidationError
+    const reason = writeFailureReason(failure)
     mergeError.value = {
       title: '沒有合併，什麼都沒有改。',
-      message: rejectedAfterSubmit(a, b, writeFailureReason(failure)),
-      blocked: true,
+      message: invalid
+        ? rejectedAfterSubmit(a, b, reason)
+        : `${withoutPeriod(reason)}。過一會兒再試一次。`,
+      blocked: invalid,
     }
     return
   }
-  const reason = withoutPeriod(writeFailureReason(failure))
-  mergeError.value = fresh
-    ? { title: '沒有合併成功。', message: `${reason}。資料沒有變，過一會兒再試一次。` }
-    : { title: '不確定有沒有合併成功。', message: `${reason}。重新整理頁面確認。` }
+  // 斷線、逾時、5xx：有沒有生效不知道。預覽也重讀，畫面照後端現在的樣子
+  await runPreview()
+  if (stale()) return
+  busy.value = false
+  const reason = uncertainReason(failure)
+  mergeError.value = {
+    title: '不確定有沒有合併成功。',
+    message: fresh
+      ? `${reason}。剛重新讀到的資料裡還沒有合併，過一會兒重新整理頁面確認。`
+      : `${reason}。重新整理頁面確認。`,
+  }
 }
 
 /**
@@ -226,7 +329,7 @@ async function confirm() {
  */
 function rejectedAfterSubmit(a: Technique, b: Technique, reason: string): string {
   const now = techniques.value?.find((t) => t.id === b.id) ?? b
-  if (now.deprecated) return `${now.label} 已經停用或不存在，請在上面的選單改選。`
+  if (now.deprecated) return targetGone(now.label)
   const next = isVersionPair(a, now) ? '請在上面的選單改選。' : '重新整理頁面，看哪些地方要先處理。'
   return `${withoutPeriod(reason)}。${next}`
 }
@@ -306,6 +409,13 @@ const rowKey = (link: MergeLink) => `${link.source}-${link.id}`
       </BaseLoadingBlock>
 
       <div v-else-if="check" class="ta-result">
+        <div v-if="mergeError && !preview" class="ta-errbox !mb-3.5" role="alert">
+          <p class="ta-err">
+            <b>{{ mergeError.title }}</b>
+          </p>
+          <p class="ta-body">{{ mergeError.message }}</p>
+        </div>
+
         <template v-if="check.status === 'rejected'">
           <div class="ta-errbox" role="alert">
             <p class="ta-err">

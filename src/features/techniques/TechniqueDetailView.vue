@@ -25,9 +25,11 @@ import {
 } from './techniqueApi'
 import { takeNotice } from './techniqueState'
 import {
+  isDefiniteRejection,
   linkName,
   linksByKind,
   predicateLabel,
+  uncertainReason,
   withoutPeriod,
   writeFailureReason,
 } from './techniqueText'
@@ -195,10 +197,16 @@ async function changeDeprecation(value: boolean) {
     notice.value = `${current.label} 已${verb}。`
     return
   }
-  const reason = withoutPeriod(writeFailureReason(failure))
-  panelError.value = fresh
-    ? `沒有${verb}成功：${reason}。資料沒有變，過一會兒再試一次。`
-    : `不確定有沒有${verb}成功：${reason}。重新整理頁面確認。`
+  if (isDefiniteRejection(failure)) {
+    const reason = withoutPeriod(writeFailureReason(failure))
+    panelError.value = `沒有${verb}成功：${reason}。資料沒有變，過一會兒再試一次。`
+    return
+  }
+  // 斷線、逾時、5xx：有沒有生效不知道，只能說重讀到什麼
+  const state = technique.value?.deprecated ? '已停用' : '啟用中'
+  panelError.value = `不確定有沒有${verb}成功：${uncertainReason(failure)}。${
+    fresh ? `剛重新讀到的還是「${state}」，過一會兒重新整理頁面確認。` : '重新整理頁面確認。'
+  }`
 }
 
 function openEditor(link: TechniqueLink) {
@@ -279,11 +287,12 @@ async function writeLink(link: TechniqueLink, relationId: number | null) {
     rows.find((l) => l.relation_id === relationId && l.id !== link.id)
   if (taken && row) {
     message = `沒有儲存。${project} 和 ${current.label} 之間已經另外有一條「${predicateLabel(taken.predicate)}」，同樣的不能有兩條。這一條維持「${predicateLabel(row.predicate)}」。`
-  } else {
+  } else if (isDefiniteRejection(failure)) {
     const reason = withoutPeriod(writeFailureReason(failure))
-    message = !fresh
-      ? `不確定有沒有儲存成功：${reason}。重新整理頁面確認。`
-      : `沒有儲存：${reason}。${row ? `這一條維持「${predicateLabel(row.predicate)}」。` : ''}`
+    message = `沒有儲存：${reason}。${row ? `這一條維持「${predicateLabel(row.predicate)}」。` : ''}`
+  } else {
+    const current = row ? `剛重新讀到的這一條是「${predicateLabel(row.predicate)}」。` : ''
+    message = `不確定有沒有儲存成功：${uncertainReason(failure)}。${fresh ? current : ''}重新整理頁面確認。`
   }
   if (row) editorError.value = message
   else {

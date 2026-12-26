@@ -214,7 +214,8 @@ describe('TechniqueMergeView 合併', () => {
     expect(confirmButton(v)!.attributes('disabled')).toBeDefined()
     await confirmButton(v)!.trigger('click')
     expect(mergeTechnique).toHaveBeenCalledTimes(1)
-    expect(fetchMergePreview).toHaveBeenCalledTimes(1)
+    // 打開時一次、送出前一次；被擋下之後不再重讀預覽
+    expect(fetchMergePreview).toHaveBeenCalledTimes(2)
     expect(v.router.currentRoute.value.name).toBe('technique-merge')
   })
 
@@ -240,23 +241,107 @@ describe('TechniqueMergeView 合併', () => {
     expect(confirmButton(v)!.attributes('disabled')).toBeUndefined()
   })
 
+  const errorBox = (v: Awaited<ReturnType<typeof mountAt>>) =>
+    v.wrapper
+      .get('.ta-result .ta-errbox')
+      .findAll('p')
+      .map((p) => p.text())
+      .join('')
+
   it.each([
-    { refetch: true, message: '沒有合併成功。伺服器錯誤（500）。資料沒有變，過一會兒再試一次。' },
-    { refetch: false, message: '不確定有沒有合併成功。伺服器錯誤（500）。重新整理頁面確認。' },
-  ])('它應該在其他失敗時照重讀得到與否說明（重讀 $refetch）', async ({ refetch, message }) => {
+    {
+      name: '403',
+      error: new ApiRequestError(403, '/x', 'PATCH'),
+      message: '沒有合併，什麼都沒有改。請求失敗（403）。過一會兒再試一次。',
+    },
+    {
+      name: '斷線',
+      error: new TypeError('Failed to fetch'),
+      message:
+        '不確定有沒有合併成功。連不上網路。剛重新讀到的資料裡還沒有合併，過一會兒重新整理頁面確認。',
+    },
+    {
+      name: '500',
+      error: new ApiRequestError(500, '/x', 'PATCH'),
+      message:
+        '不確定有沒有合併成功。伺服器錯誤（500）。剛重新讀到的資料裡還沒有合併，過一會兒重新整理頁面確認。',
+    },
+    {
+      name: '504',
+      error: new ApiRequestError(504, '/x', 'PATCH'),
+      message:
+        '不確定有沒有合併成功。回應逾時（504）。剛重新讀到的資料裡還沒有合併，過一會兒重新整理頁面確認。',
+    },
+  ])('它應該只在後端明確拒絕時說沒有改（$name）', async ({ error, message }) => {
+    vi.mocked(mergeTechnique).mockRejectedValue(error)
+    const v = await confirm()
+    expect(errorBox(v)).toBe(message)
+    expect(v.router.currentRoute.value.name).toBe('technique-merge')
+  })
+
+  it('它應該在結果不確定時重讀預覽，畫出後端現在的樣子', async () => {
     vi.mocked(mergeTechnique).mockImplementation(async () => {
-      if (!refetch) vi.mocked(fetchTechniques).mockRejectedValue(new TypeError('Failed to fetch'))
-      throw new ApiRequestError(500, '/x', 'PATCH')
+      vi.mocked(fetchMergePreview).mockResolvedValue({ ...OK, moved: [] })
+      throw new TypeError('Failed to fetch')
     })
     const v = await confirm()
-    expect(
-      v.wrapper
-        .get('.ta-result .ta-errbox')
-        .findAll('p')
-        .map((p) => p.text())
-        .join(''),
-    ).toBe(message)
-    expect(v.router.currentRoute.value.name).toBe('technique-merge')
+    expect(v.text()).toContain('搬 0 條連結')
+  })
+
+  it('它應該在斷線又讀不到時只說不確定', async () => {
+    vi.mocked(mergeTechnique).mockImplementation(async () => {
+      const offline = new TypeError('Failed to fetch')
+      vi.mocked(fetchTechniques).mockRejectedValue(offline)
+      vi.mocked(fetchMergePreview).mockRejectedValue(offline)
+      throw offline
+    })
+    const v = await confirm()
+    expect(errorBox(v)).toBe('不確定有沒有合併成功。連不上網路。重新整理頁面確認。')
+    expect(confirmButton(v)).toBeUndefined()
+  })
+
+  it.each([
+    { name: '寫入的回應', respond: true },
+    { name: '重讀的清單', respond: false },
+  ])('它應該在合併對象不是選的那個時不算成功（$name）', async ({ respond }) => {
+    const elsewhere = technique(1, 'A', { deprecated: true, replacedById: 4 })
+    vi.mocked(mergeTechnique).mockImplementation(async () => {
+      // 回應那一案：回應指到別的對象，清單還沒有合併
+      if (respond) return elsewhere
+      list = list.map((t) => (t.id === 1 ? elsewhere : t))
+      throw new TypeError('Failed to fetch')
+    })
+    const v = await confirm()
+    expect(v.text()).not.toContain('A 已合併到 B。')
+    if (respond) expect(errorBox(v)).toContain('後端回應的結果和預期不同')
+    else {
+      expect(v.router.currentRoute.value.fullPath).toBe('/admin/techniques/1')
+      expect(v.text()).toContain('A 已經合併到 A 2，沒有合併到 B。')
+    }
+  })
+
+  it('它應該讓成功的那句話只顯示一次', async () => {
+    vi.mocked(mergeTechnique).mockImplementation(async () => {
+      serverMerges()
+      return merged()
+    })
+    const v = await confirm()
+    expect(v.text()).toContain('A 已合併到 B。')
+    await v.router.push('/admin/techniques/4')
+    await flushPromises()
+    await v.router.push('/admin/techniques/2')
+    await flushPromises()
+    expect(v.text()).not.toContain('A 已合併到 B。')
+  })
+
+  it('它應該在送出後離開時，晚到的成功不把人帶走', async () => {
+    let answer!: (t: Technique) => void
+    vi.mocked(mergeTechnique).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const v = await confirm()
+    await v.router.push('/admin')
+    answer(merged())
+    await flushPromises()
+    expect(v.router.currentRoute.value.fullPath).toBe('/admin')
   })
 
   it('它應該在送出中鎖住選單與按鈕', async () => {
@@ -267,5 +352,126 @@ describe('TechniqueMergeView 合併', () => {
     expect(v.wrapper.get('select').attributes('disabled')).toBeDefined()
     await confirmButton(v)!.trigger('click')
     expect(mergeTechnique).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('TechniqueMergeView 送出前重讀', () => {
+  /** 打開確認畫面，資料在按下合併之前被別處改掉 */
+  async function confirmAfter(change: () => void) {
+    const v = await mountAt('/admin/techniques/1/merge?into=2')
+    change()
+    await confirmButton(v)!.trigger('click')
+    await flushPromises()
+    expect(mergeTechnique).not.toHaveBeenCalled()
+    return v
+  }
+  const patch = (id: number, changes: Partial<Technique>) => () => {
+    list = list.map((t) => (t.id === id ? { ...t, ...changes } : t))
+  }
+
+  it.each([
+    { name: '停用', changes: { deprecated: true }, message: 'A 已經停用，沒有合併到 B。' },
+    {
+      name: '合併到別的',
+      changes: { deprecated: true, replacedById: 4 },
+      message: 'A 已經合併到 A 2，沒有合併到 B。',
+    },
+    {
+      name: '合併到同一個',
+      changes: { deprecated: true, replacedById: 2 },
+      message: 'A 已經合併到 B，這次沒有再送出。',
+    },
+  ])('它應該在來源已經$name時不送，回單一技術頁說明', async ({ changes, message }) => {
+    const v = await confirmAfter(patch(1, changes))
+    expect(v.router.currentRoute.value.fullPath).toBe('/admin/techniques/1')
+    expect(v.text()).toContain(message)
+  })
+
+  it('它應該在來源不見時不送', async () => {
+    const v = await confirmAfter(() => (list = list.filter((t) => t.id !== 1)))
+    expect(v.text()).toContain('找不到這個技術。')
+  })
+
+  it('它應該在對象已經停用時不送，留著預覽並停用按鈕', async () => {
+    const v = await confirmAfter(patch(2, { deprecated: true }))
+    expect(v.text()).toContain('B 已經停用或不存在，請在上面的選單改選。')
+    expect(confirmButton(v)!.attributes('disabled')).toBeDefined()
+  })
+
+  it.each([
+    {
+      name: '搬刪的數量',
+      next: { ...OK, moved: [] },
+      message:
+        '預覽之後要搬的連結從 1 條變成 0 條，要刪的從 1 條變成 1 條。下面是現在的預覽，確認後再按一次。',
+      shows: '搬 0 條連結',
+    },
+    {
+      name: '連結內容',
+      next: { ...OK, removed: [{ ...OK.removed[0]!, reason: 'self_link' as const }] },
+      message: '預覽之後連結內容有變動。下面是現在的預覽，確認後再按一次。',
+      shows: '合併後兩端會是同一個技術',
+    },
+    {
+      name: '出現衝突',
+      next: {
+        can_merge: false,
+        moved: [],
+        removed: [],
+        conflicts: [{ reason: 'cycle', message: '會繞成環', link: null, existing_links: [] }],
+      },
+      message: '預覽之後出現了衝突，下面是現在的狀態。',
+      shows: '還不能合併',
+    },
+  ])('它應該在預覽變了時不送，畫出新的並說明（$name）', async ({ next, message, shows }) => {
+    const v = await confirmAfter(() => vi.mocked(fetchMergePreview).mockResolvedValue(next))
+    expect(v.text()).toContain('沒有送出合併。')
+    expect(v.text()).toContain(message)
+    expect(v.text()).toContain(shows)
+  })
+
+  it('它應該在看過新的預覽後再按一次才送出', async () => {
+    const v = await confirmAfter(() =>
+      vi.mocked(fetchMergePreview).mockResolvedValue({ ...OK, moved: [] }),
+    )
+    vi.mocked(mergeTechnique).mockReturnValue(new Promise(() => {}))
+    await confirmButton(v)!.trigger('click')
+    await flushPromises()
+    expect(mergeTechnique).toHaveBeenCalledWith(1, 2)
+  })
+
+  it('它應該在新的預覽回 422 時不送，顯示原因', async () => {
+    const v = await confirmAfter(() =>
+      vi.mocked(fetchMergePreview).mockRejectedValue(rejected('不能合併的原因。')),
+    )
+    expect(v.text()).toContain('預覽之後資料變了，下面是現在的狀態。')
+    expect(v.text()).toContain('不能合併的原因。')
+    expect(confirmButton(v)).toBeUndefined()
+  })
+
+  it.each([
+    { name: '清單', fail: () => vi.mocked(fetchTechniques) },
+    { name: '預覽', fail: () => vi.mocked(fetchMergePreview) },
+  ])('它應該在送出前讀不到$name時不送', async ({ fail }) => {
+    const v = await confirmAfter(() => fail().mockRejectedValue(new TypeError('Failed to fetch')))
+    expect(v.text()).toContain('送出前讀不到最新的資料：連不上網路。過一會兒再試一次。')
+    expect(confirmButton(v)!.attributes('disabled')).toBeUndefined()
+  })
+
+  it.each([
+    { name: '離開這一頁', to: '/admin' },
+    { name: '換了對象', to: '/admin/techniques/1/merge?into=4' },
+  ])('它應該在重讀期間$name時不送', async ({ to }) => {
+    const v = await mountAt('/admin/techniques/1/merge?into=2')
+    let answer!: (p: MergePreview) => void
+    vi.mocked(fetchMergePreview).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await confirmButton(v)!.trigger('click')
+    await flushPromises()
+    await v.router.push(to)
+    await flushPromises()
+    answer(OK)
+    await flushPromises()
+    expect(mergeTechnique).not.toHaveBeenCalled()
+    expect(v.router.currentRoute.value.fullPath).toBe(to)
   })
 })
