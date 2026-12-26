@@ -3,6 +3,7 @@ import { nextTick, ref, useId, watch } from 'vue'
 import BaseSegmented from '@/components/BaseSegmented.vue'
 import BaseSwitch from '@/components/BaseSwitch.vue'
 import type { GraphNodeType } from '@/api/graph'
+import { DERIVED_EDGE_MIN_SHARED } from './derivedEdges'
 import { TYPE_LABEL } from './graphTypes'
 
 // 圖譜的「顯示設定」（D-87）：首頁原本在畫布上方疊了四列（節點顏色、顯示層＋間接關聯開關、
@@ -144,9 +145,15 @@ function onKeydown(e: KeyboardEvent) {
           <template v-if="showIndirect">
             共
             {{ indirectCount }}
-            條：同類的兩個節點連到相同技術時畫成虛線，共同技術越多，線越明顯。由直接關係推算而來。
+            條：同類的兩個節點連到相同技術時畫成虛線，實作至少要有
+            {{ DERIVED_EDGE_MIN_SHARED.implementation }}
+            項相同；共同技術越多，線越明顯。由直接關係推算而來。
           </template>
-          <template v-else>以虛線標出連到相同技術的同類節點，由直接關係推算而來。</template>
+          <template v-else>
+            以虛線標出連到相同技術的同類節點，實作至少要有
+            {{ DERIVED_EDGE_MIN_SHARED.implementation }}
+            項相同。由直接關係推算而來。
+          </template>
         </p>
       </div>
     </div>

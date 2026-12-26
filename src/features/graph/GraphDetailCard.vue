@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import ArticleEditLink from '@/components/ArticleEditLink.vue'
 import { articleIdOfGraphNode, graphNodeLink } from '@/components/graphNodeLink'
+import { DERIVED_EDGE_MIN_SHARED } from './derivedEdges'
 import { edgeRelation } from './graphRelationPhrase'
 import type { GraphPocSelection } from './graphPocData'
 import {
@@ -190,7 +191,8 @@ const TH = 'text-left align-top font-normal text-(length:--type-label-size) trac
             <caption class="text-left pb-1">
               <span class="block text-(length:--type-label-size) tracking-[0.05em] text-(--text-accent)">間接關聯</span>
               <span class="block text-(--text-ink-muted)"
-                >跟這個條目連到相同技術的同類條目。</span
+                >跟這個條目連到相同技術的同類條目，實作至少要有
+                {{ DERIVED_EDGE_MIN_SHARED.implementation }} 項相同。</span
               >
             </caption>
             <colgroup>
