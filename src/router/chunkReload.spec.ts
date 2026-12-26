@@ -1,0 +1,271 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { effectScope, type EffectScope } from 'vue'
+import { createMemoryHistory, createRouter, createWebHistory, type Router } from 'vue-router'
+import {
+  CHUNK_ERROR_RETRY,
+  CHUNK_ERROR_TITLE,
+  CHUNK_ERROR_UNSAVED,
+  installChunkReload,
+} from './chunkReload'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
+import { useAuthStore } from '@/stores/useAuthStore'
+
+const Page = { template: '<div />' }
+
+/** 跟 Vite 建置後的動態載入一樣：先送出事件，再把同一個錯誤丟出去 */
+const chunkMissing = () => {
+  const error = new TypeError('Failed to fetch dynamically imported module')
+  window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: error }))
+  return Promise.reject(error)
+}
+
+let graph: () => Promise<typeof Page>
+/** 網站的守衛（例如要登入）登記得比 installChunkReload 早 */
+let siteGuard: (path: string) => string | true
+let router: Router
+const page = { assign: vi.fn(), replace: vi.fn(), reload: vi.fn() }
+const reach = vi.fn<typeof fetch>()
+const reloads = () => [page.assign, page.replace, page.reload].map((f) => f.mock.calls.length)
+const message = () => {
+  const { notice } = useAuthStore()
+  return notice && { title: notice.title, text: notice.text }
+}
+const failedWith = (text: string) => ({ title: CHUNK_ERROR_TITLE, text })
+
+function install(history = createMemoryHistory()) {
+  router = createRouter({
+    history,
+    routes: [
+      { path: '/', component: Page },
+      { path: '/about', component: Page },
+      { path: '/graph', component: () => graph() },
+      { path: '/broken', component: () => Promise.reject(new Error('程式錯誤')) },
+      { path: '/guarded', component: Page, beforeEnter: () => '/graph' },
+    ],
+  })
+  router.beforeEach((to) => siteGuard(to.path))
+  installChunkReload(router, page)
+}
+
+const go = async (path: string) => {
+  await router.push(path).catch(() => {})
+  await flushPromises()
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  window.sessionStorage.clear()
+  graph = chunkMissing
+  siteGuard = () => true
+  reach.mockReset().mockResolvedValue(new Response(null, { status: 200 }))
+  vi.stubGlobal('fetch', reach)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  for (const f of Object.values(page)) f.mockReset()
+  install()
+})
+
+afterEach(() => {
+  router.options.history.destroy()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('installChunkReload', () => {
+  it('它應該在頁面檔案載不到時，重新載入一次並直接開到要去的網址', async () => {
+    await go('/')
+    await go('/graph?focus=1#a')
+    expect(page.assign.mock.calls).toEqual([['http://localhost:3000/graph?focus=1#a']])
+    expect(reloads()).toEqual([1, 0, 0])
+    expect(message()).toBeNull()
+  })
+
+  it('它應該在重新載入之後還是載不到時只顯示訊息，不再重新載入', async () => {
+    await go('/')
+    await go('/graph')
+    install() // 重新載入之後的新頁面
+    await go('/graph')
+    await go('/graph')
+    expect(reloads()).toEqual([1, 0, 0])
+    expect(message()).toEqual(failedWith(CHUNK_ERROR_RETRY))
+  })
+
+  it('它應該在之後換頁成功時收起訊息，下一次載不到可以再重新載入一次', async () => {
+    window.sessionStorage.setItem('mdg_chunk_reload', '1')
+    await go('/graph')
+    expect(message()).not.toBeNull()
+    await go('/about')
+    expect(message()).toBeNull()
+    await go('/graph')
+    expect(reloads()).toEqual([1, 0, 0])
+  })
+
+  it('它應該在換頁成功時留著別的提示', async () => {
+    useAuthStore().setNotice({ tone: 'error', title: '登出沒有完成', text: '目前仍是登入狀態。' })
+    await go('/about')
+    expect(message()?.title).toBe('登出沒有完成')
+  })
+
+  it.each([
+    ['斷線', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['逾時', () => Promise.reject(new DOMException('timed out', 'TimeoutError'))],
+    ['伺服器錯誤', () => Promise.resolve(new Response(null, { status: 503 }))],
+  ])('它應該在%s時留在原本的頁面並顯示訊息', async (name, answer) => {
+    reach.mockImplementation(answer)
+    await go('/about')
+    await go('/graph')
+    expect(reloads()).toEqual([0, 0, 0])
+    expect(router.currentRoute.value.path).toBe('/about')
+    expect(message()).toEqual(failedWith(CHUNK_ERROR_RETRY))
+  })
+
+  it('它應該在記不住有沒有重新載入過時只顯示訊息', async () => {
+    vi.stubGlobal('sessionStorage', undefined)
+    await go('/')
+    await go('/graph')
+    expect(reloads()).toEqual([0, 0, 0])
+    expect(message()).toEqual(failedWith(CHUNK_ERROR_RETRY))
+  })
+
+  it('它應該在寫不進儲存空間時只顯示訊息', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    await go('/')
+    await go('/graph')
+    expect(reloads()).toEqual([0, 0, 0])
+    expect(message()).toEqual(failedWith(CHUNK_ERROR_RETRY))
+  })
+
+  it('它應該不處理其他換頁錯誤，只照原本印出來', async () => {
+    await go('/')
+    await go('/broken')
+    expect(reach).not.toHaveBeenCalled()
+    expect(reloads()).toEqual([0, 0, 0])
+    expect(message()).toBeNull()
+    expect(console.error).toHaveBeenCalledWith(new Error('程式錯誤'))
+  })
+
+  it('它應該在確認連線的期間使用者去了別頁時，留在那一頁', async () => {
+    let answer!: (r: Response) => void
+    reach.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await go('/')
+    await go('/graph')
+    await go('/about')
+    answer(new Response(null, { status: 200 }))
+    await flushPromises()
+    expect(reloads()).toEqual([0, 0, 0])
+    expect(router.currentRoute.value.path).toBe('/about')
+    expect(message()).toBeNull()
+  })
+
+  it('它應該在開網站的第一頁就載不到時重新載入目前的網址，#段落 不影響', async () => {
+    window.history.replaceState(null, '', '/graph#a')
+    await go('/graph#a')
+    expect(reloads()).toEqual([0, 0, 1])
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('它應該在第一頁被轉到載不到的頁面時，取代目前這一筆瀏覽紀錄', async () => {
+    await go('/guarded')
+    expect(page.replace.mock.calls).toEqual([['http://localhost:3000/graph']])
+    expect(reloads()).toEqual([0, 1, 0])
+  })
+
+  describe('有還沒儲存的內容', () => {
+    let form: EffectScope
+    let unsaved: boolean
+    beforeEach(async () => {
+      form = effectScope()
+      form.run(() => useUnsavedChanges(() => unsaved))
+      unsaved = true
+      await go('/')
+    })
+    afterEach(() => form.stop())
+
+    it('它應該不重新載入、請使用者先儲存；儲存之後再開就會重新載入', async () => {
+      await go('/graph')
+      expect(reloads()).toEqual([0, 0, 0])
+      expect(message()).toEqual(failedWith(CHUNK_ERROR_UNSAVED))
+      unsaved = false
+      await go('/graph')
+      expect(reloads()).toEqual([1, 0, 0])
+    })
+
+    it('它應該連確認連線期間才打的字也算', async () => {
+      unsaved = false
+      reach.mockImplementation(async () => {
+        unsaved = true
+        return new Response(null, { status: 200 })
+      })
+      await go('/graph')
+      expect(reloads()).toEqual([0, 0, 0])
+      expect(message()).toEqual(failedWith(CHUNK_ERROR_UNSAVED))
+    })
+
+    it('它應該在表單卸載之後不再算', async () => {
+      form.stop()
+      await go('/graph')
+      expect(reloads()).toEqual([1, 0, 0])
+    })
+  })
+
+  // 舊的瀏覽紀錄是這個分頁重新整理之前留下的，所以走回去時那一頁的檔案還沒載入過
+  describe('上一頁', () => {
+    const popped = () =>
+      new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10))
+    }
+
+    async function openAboutAfter(path: string) {
+      graph = () => Promise.resolve(Page)
+      install(createWebHistory())
+      await go(path)
+      await go('/about')
+      router.options.history.destroy()
+      graph = chunkMissing
+      install(createWebHistory())
+      await go('/about')
+    }
+
+    it('它應該走到上一頁那一筆紀錄再重新載入，不多留一筆', async () => {
+      await openAboutAfter('/graph')
+      const load = vi.fn(chunkMissing)
+      graph = load
+      const length = window.history.length
+      window.history.back()
+      await popped()
+      await settle()
+      expect(reloads()).toEqual([0, 0, 1])
+      expect(load).toHaveBeenCalledTimes(1)
+      expect(message()).toBeNull()
+      expect(window.location.pathname).toBe('/graph')
+      expect(window.history.length).toBe(length)
+    })
+
+    it('它應該在有還沒儲存的內容時留在原本的頁面，網址也是', async () => {
+      await openAboutAfter('/graph')
+      const form = effectScope()
+      form.run(() => useUnsavedChanges(() => true))
+      window.history.back()
+      await popped()
+      await settle()
+      form.stop()
+      expect(reloads()).toEqual([0, 0, 0])
+      expect(window.location.pathname).toBe('/about')
+      expect(message()).toEqual(failedWith(CHUNK_ERROR_UNSAVED))
+    })
+
+    it('它應該在上一頁被轉到載不到的頁面時直接開那一頁', async () => {
+      await openAboutAfter('/')
+      siteGuard = (path) => (path === '/' ? '/graph' : true)
+      window.history.back()
+      await popped()
+      await settle()
+      expect(page.assign.mock.calls).toEqual([['http://localhost:3000/graph']])
+      expect(reloads()).toEqual([1, 0, 0])
+    })
+  })
+})

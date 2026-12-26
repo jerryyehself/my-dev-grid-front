@@ -7,11 +7,11 @@ interface AuthUser {
   email: string
 }
 
-/** 登入／登出結果的提示（AuthNotice.vue 顯示）。2026-10-03 起登入成功與否都要有提示 */
+/** 角落提示（AuthNotice.vue 顯示）：登入／登出的結果，以及要開的頁面載不到（router/chunkReload.ts）。2026-10-03 起登入成功與否都要有提示 */
 export interface AuthNotice {
   tone: 'success' | 'error'
   text: string
-  /** 粗體標題，放在 text 上面（2026-12-02 起登出失敗用） */
+  /** 粗體標題，放在 text 上面（登出失敗、頁面載不到用） */
   title?: string
   /** 卡片上多一顆補救動作：logout＝「再按一次登出」 */
   action?: 'logout'

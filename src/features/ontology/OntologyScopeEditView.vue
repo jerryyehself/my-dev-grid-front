@@ -29,6 +29,7 @@ import BaseLoadingBlock from '@/components/BaseLoadingBlock.vue'
 import BaseSelect, { type SelectOption } from '@/components/BaseSelect.vue'
 import BaseTextarea from '@/components/BaseTextarea.vue'
 import { ApiValidationError } from '@/api/client'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import {
   createScope,
   fetchScope,
@@ -87,6 +88,12 @@ const preview = computed(() =>
     : null,
 )
 
+/** 載入或存檔當下的表單內容；null = 還沒載入 */
+let savedForm: string | null = null
+const currentForm = () =>
+  JSON.stringify([parentClass.value, callNumber.value, name.value, comment.value, note.value])
+useUnsavedChanges(() => saving.value || (savedForm !== null && currentForm() !== savedForm))
+
 async function load() {
   loadError.value = false
   try {
@@ -106,6 +113,7 @@ async function load() {
       comment.value = detail.comment ?? ''
       note.value = detail.note ?? ''
     }
+    savedForm = currentForm()
     ready.value = true
   } catch {
     loadError.value = true
@@ -169,10 +177,12 @@ async function save() {
     note: note.value.trim(),
   }
 
+  const sentForm = currentForm()
   try {
     const res = isEditing.value
       ? await updateScope(editingId.value!, payload)
       : await createScope(payload)
+    savedForm = sentForm
     router.push({ name: 'ontology-scope', params: { id: res.data.id } })
   } catch (error) {
     if (error instanceof ApiValidationError) {

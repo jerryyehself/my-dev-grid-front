@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ArticleImportView from './ArticleImportView.vue'
+import { hasUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { ApiHttpError, ApiRequestError, ApiValidationError } from '@/api/client'
 import { fetchArticles, type ArticleDto } from '@/api/articles'
 import { fetchArticleSources, importArticleSources, type SourceItem } from './articleImportApi'
@@ -23,6 +24,9 @@ import {
   listingOf,
   sourceItem,
 } from './articleImportFixtures'
+
+// 每個案例結束就卸載：有表單的元件掛著的時候會登記「還沒儲存」
+enableAutoUnmount(afterEach)
 
 vi.mock('@/api/articles', async (original) => ({
   ...(await original<typeof import('@/api/articles')>()),
@@ -1260,5 +1264,27 @@ describe('ArticleImportView 判斷不出來源版本新舊（409 unverified_comm
     expect(submitButton(w).attributes('disabled')).toBeDefined()
     await submitButton(w).trigger('click')
     expect(importArticleSources).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ArticleImportView 還沒送出的選擇', () => {
+  it('它應該在選了要匯入的列之後算有，改回不處理算沒有', async () => {
+    const w = await mountView([NEW_ITEM])
+    expect(hasUnsavedChanges()).toBe(false)
+    await pick(w, NEW_ITEM.title!, '新增為草稿')
+    expect(hasUnsavedChanges()).toBe(true)
+    await pick(w, NEW_ITEM.title!, '不處理')
+    expect(hasUnsavedChanges()).toBe(false)
+    w.unmount()
+  })
+
+  it('它應該在結果不明、還沒核對時算有', async () => {
+    vi.mocked(importArticleSources).mockRejectedValue(new ApiHttpError(502, '/article-sources/import'))
+    const w = await mountView([NEW_ITEM])
+    await pick(w, NEW_ITEM.title!, '新增為草稿')
+    await submitButton(w).trigger('click')
+    await flushPromises()
+    await pick(w, NEW_ITEM.title!, '不處理')
+    expect(hasUnsavedChanges()).toBe(true)
   })
 })

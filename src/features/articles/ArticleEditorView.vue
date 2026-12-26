@@ -33,6 +33,7 @@ import GraphLinkPicker from './GraphLinkPicker.vue'
 import { describeFieldError, isFieldErrorShownInPlace } from './fieldErrorMessage'
 import { insertFootnote } from './insertFootnote'
 import { useArticleIdRedirect } from './useArticleIdRedirect'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { otherArticleId } from '@/data/articleIds'
 import MarkdownBody from '@/components/markdown/MarkdownBody.vue'
 import { ApiValidationError } from '@/api/client'
@@ -204,9 +205,14 @@ const publishState = computed<'draft' | 'published'>({
   },
 })
 
+let edits = 0
+
 function touch() {
+  edits += 1
   dirty.value = true
 }
+
+useUnsavedChanges(() => dirty.value || saving.value)
 
 // --- 分類號 ----------------------------------------------------------------
 // 只列 post（0030）：文章的寫入端點只收這一種,列其他文件分類的話選了會存不進去。
@@ -444,6 +450,7 @@ async function saveWithStatus(statusPublished: boolean) {
     .filter((l) => l.family === 'implementation')
     .map((l) => ({ id: l.entity.id, relation_id: byName.get(l.predicate)! }))
 
+  const sentEdits = edits
   try {
     const res = isEditing.value
       ? await updateArticle(loadedId!, {
@@ -463,7 +470,8 @@ async function saveWithStatus(statusPublished: boolean) {
           implementations,
         })
     published.value = statusPublished
-    dirty.value = false
+    // 送出之後又改的還沒存到
+    dirty.value = edits !== sentEdits
     if (!isEditing.value) {
       router.push({ name: 'article-editor', params: { id: res.data.id } })
     }

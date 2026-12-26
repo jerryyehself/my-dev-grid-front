@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { hasUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { ApiHttpError, ApiRequestError, ApiValidationError } from '@/api/client'
 import { fetchRelations } from '@/api/ontology'
 import { fetchTechniques, type Technique } from '@/api/techniques'
@@ -12,6 +13,9 @@ import {
 } from './techniqueApi'
 import { articleLink, movedArticleLink, projectLink, RELATIONS, technique } from './techniqueFixtures'
 import { mountAt } from './techniqueTestMount'
+
+// 每個案例結束就卸載：有表單的元件掛著的時候會登記「還沒儲存」
+enableAutoUnmount(afterEach)
 
 vi.mock('@/api/techniques', () => ({ fetchTechniques: vi.fn() }))
 vi.mock('@/api/ontology', () => ({ fetchRelations: vi.fn() }))
@@ -458,4 +462,16 @@ describe('TechniqueDetailView 換頁之後才回來的回應', () => {
       expect(v.wrapper.find('.ta-ok').exists()).toBe(false)
     },
   )
+})
+
+describe('TechniqueDetailView 還沒儲存的述詞', () => {
+  it('它應該在選了別的述詞時算有，取消之後算沒有', async () => {
+    const v = await mountAt('/admin/techniques/1')
+    await v.wrapper.get('[data-edit="11"]').trigger('click')
+    expect(hasUnsavedChanges()).toBe(false)
+    await v.wrapper.get('.ta-editor select').setValue(4)
+    expect(hasUnsavedChanges()).toBe(true)
+    await v.click('取消')
+    expect(hasUnsavedChanges()).toBe(false)
+  })
 })

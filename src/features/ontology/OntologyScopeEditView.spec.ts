@@ -1,9 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import OntologyScopeEditView from './OntologyScopeEditView.vue'
+import { hasUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { ApiValidationError } from '@/api/client'
 import { createScope, fetchScope, fetchScopeList, updateScope } from '@/api/ontology'
+
+// 每個案例結束就卸載：有表單的元件掛著的時候會登記「還沒儲存」
+enableAutoUnmount(afterEach)
 
 vi.mock('@/api/ontology', async (original) => ({
   ...(await original<typeof import('@/api/ontology')>()),
@@ -205,5 +209,27 @@ describe('OntologyScopeEditView 範圍說明字數上限（後端 comment max:25
 
     await save(wrapper)
     expect(updateScope).not.toHaveBeenCalled()
+  })
+})
+
+describe('OntologyScopeEditView 還沒儲存的內容', () => {
+  it('它應該在載入後算沒有、改過算有；存好之後詳情頁載不到、還留在表單時算沒有', async () => {
+    vi.mocked(updateScope).mockResolvedValue({ data: child, message: '' } as never)
+    const { wrapper, router } = await mountView(true)
+    expect(hasUnsavedChanges()).toBe(false)
+    await wrapper.findAll('input')[1]!.setValue('改過的名稱')
+    expect(hasUnsavedChanges()).toBe(true)
+    router.onError(() => {})
+    router.addRoute({
+      path: '/ontology/scopes/:id',
+      name: 'ontology-scope',
+      component: () => Promise.reject(new Error('載不到')),
+    })
+    // 頁面自己的 push 沒有接錯誤
+    const push = router.push
+    router.push = (to) => push(to).catch(() => {})
+    await save(wrapper)
+    expect(router.currentRoute.value.name).toBe('ontology-scope-edit')
+    expect(hasUnsavedChanges()).toBe(false)
   })
 })

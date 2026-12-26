@@ -2,6 +2,7 @@
 // 改一條專案連結的述詞。只管表單；送出、重讀與錯誤訊息由單一技術頁處理。
 import { computed, onMounted, ref, watch } from 'vue'
 import type { RelationDto } from '@/api/ontology'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import type { TechniqueLink } from './techniqueApi'
 import { PROJECT_PREDICATES, predicateLabel } from './techniqueText'
 
@@ -19,6 +20,7 @@ watch(
   () => props.link.relation_id,
   (id) => (value.value = id),
 )
+useUnsavedChanges(() => value.value !== props.link.relation_id)
 
 const options = computed(() => {
   const list: { id: number; name: string; label: string; hint: string }[] = []

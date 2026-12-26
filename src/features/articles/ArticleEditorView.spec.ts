@@ -6,6 +6,7 @@ import ArticleEditorView from './ArticleEditorView.vue'
 import { ApiValidationError, apiPut } from '@/api/client'
 import { createArticle, fetchArticle, updateArticle } from '@/api/articles'
 import { fetchRelations, fetchScopes } from '@/api/ontology'
+import { hasUnsavedChanges } from '@/composables/useUnsavedChanges'
 
 const defaultArticle = vi.hoisted(() => ({
   id: 1, type: 3, title: '文章', body: '內文', status: 0,
@@ -366,6 +367,38 @@ describe('ArticleEditorView', () => {
       await flushPromises()
       expect(vi.mocked(updateArticle).mock.calls[0]?.[1].techniques).toEqual([{ id: 8, relation_id: relationId }])
       wrapper.unmount()
+    })
+  })
+
+  describe('還沒儲存的內容', () => {
+    const saveDraft = async (w: Awaited<ReturnType<typeof mountView>>) => {
+      await w.findAll('button').find((b) => b.text() === '存草稿')!.trigger('click')
+      await flushPromises()
+    }
+
+    it('它應該在改過之後算有，存好之後算沒有', async () => {
+      vi.mocked(updateArticle).mockResolvedValue({ data: { id: 1 } } as never)
+      const wrapper = await mountView()
+      expect(hasUnsavedChanges()).toBe(false)
+      await wrapper.get('textarea').setValue('改過')
+      expect(hasUnsavedChanges()).toBe(true)
+      await saveDraft(wrapper)
+      expect(hasUnsavedChanges()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('它應該在送出中算有；送出之後又改的，存好了也還算有', async () => {
+      let saved!: () => void
+      vi.mocked(updateArticle).mockReturnValue(new Promise((r) => (saved = () => r({ data: { id: 1 } } as never))))
+      const wrapper = await mountView()
+      await saveDraft(wrapper)
+      expect(hasUnsavedChanges()).toBe(true)
+      await wrapper.get('textarea').setValue('送出之後又改')
+      saved()
+      await flushPromises()
+      expect(hasUnsavedChanges()).toBe(true)
+      wrapper.unmount()
+      expect(hasUnsavedChanges()).toBe(false)
     })
   })
 

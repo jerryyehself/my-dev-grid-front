@@ -14,6 +14,7 @@ import BaseEyebrow from '@/components/BaseEyebrow.vue'
 import BaseHint from '@/components/BaseHint.vue'
 import BaseLoadingBlock from '@/components/BaseLoadingBlock.vue'
 import BaseSegmented from '@/components/BaseSegmented.vue'
+import { useUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { LOADING_TEXT } from '@/copy/common'
 import type { SelectOption } from '@/components/BaseSelect.vue'
 import {
@@ -137,6 +138,8 @@ const linkOptions = computed<SelectOption[]>(() => {
 })
 
 const count = computed(() => (listing.value ? selectedCount(listing.value, choices) : 0))
+// 結果不明的那一批也算：重新載入就沒有東西可以核對了
+useUnsavedChanges(() => count.value > 0 || submitting.value || pendingRequest.value !== null)
 const problems = computed(() => (listing.value ? selectionProblems(listing.value, choices, unverified) : []))
 const problemTexts = computed(() => {
   const byPath = new Map(items.value.map((i) => [i.path, i.title ?? i.key ?? i.path]))
