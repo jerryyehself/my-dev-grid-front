@@ -71,6 +71,12 @@ describe('adjacentArticles', () => {
     }
   })
 
+  it('它應該在清單與文章的編號一新一舊時，照樣找得到前後篇', () => {
+    const moved = LIST.map((a) => ({ ...a, id: a.id + 11 }))
+    expect(idsOf(adjacentArticles(moved, 16).previous)).toBe(25)
+    expect(idsOf(adjacentArticles(LIST, 27).previous)).toBe(14)
+  })
+
   it('它應該在文章不在清單裡（草稿、不存在、id 還沒載入）時兩邊都是空', () => {
     expect(adjacentArticles(LIST, 999)).toEqual({ previous: null, next: null })
     expect(adjacentArticles(LIST, null)).toEqual({ previous: null, next: null })

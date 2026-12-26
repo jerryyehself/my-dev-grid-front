@@ -6,7 +6,7 @@
 // 文案照 copy-language 的「Admin pages」規則（D-81）：功能性就好，但定案的用詞照用（類別、述詞…）。
 //
 // 計數全部沿用既有的 API 函式，不另外開端點：
-// - 文章：fetchArticles()，跟文章管理頁同一支（/scopes 找 post 分類 + /documentations），
+// - 文章：fetchArticles()，跟文章管理頁同一支（/articles），
 //   已發布＝status 1，其餘算草稿，規則也跟管理頁一樣
 // - 分類：fetchScopeList()（/scopes），分成頂層與子分類
 // - 述詞：fetchRelations()（/relations）

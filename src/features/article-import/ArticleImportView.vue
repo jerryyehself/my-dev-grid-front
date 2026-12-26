@@ -261,11 +261,14 @@ const shortSha = computed(() => listing.value?.commit_sha.slice(0, 7) ?? '')
             <div class="flex flex-wrap items-baseline gap-x-2">
               <span class="font-mono text-[11px] tracking-[0.08em] text-(--text-ink-muted)">{{ ACTION_LABEL[row.action] }}</span>
               <router-link
-                :to="{ name: 'article-editor', params: { id: row.documentation_id } }"
+                v-if="row.article_id !== null"
+                :to="{ name: 'article-editor', params: { id: row.article_id } }"
                 class="font-bold text-(--text-accent) hover:underline"
               >
                 {{ row.title }}
               </router-link>
+              <!-- 連結的文件不是文章，沒有編輯頁可以開 -->
+              <span v-else class="font-bold">{{ row.title }}</span>
               <span class="text-(--text-ink-muted)">{{ row.published ? '已發布' : '草稿' }}</span>
             </div>
             <div v-if="row.warnings.length" class="flex flex-col gap-0.5" data-test="result-warnings">
@@ -297,11 +300,13 @@ const shortSha = computed(() => listing.value?.commit_sha.slice(0, 7) ?? '')
           <ul class="m-0 p-0 list-none flex flex-col gap-1">
             <li v-for="item in reconcileOutcome.items" :key="item.key" class="text-(length:--type-label-size)">
               <router-link
-                :to="{ name: 'article-editor', params: { id: item.documentationId } }"
+                v-if="item.articleId !== null"
+                :to="{ name: 'article-editor', params: { id: item.articleId } }"
                 class="font-bold text-(--text-accent) hover:underline"
               >
                 {{ item.title }}
               </router-link>
+              <span v-else class="font-bold">{{ item.title }}</span>
             </li>
           </ul>
         </template>
@@ -358,7 +363,7 @@ const shortSha = computed(() => listing.value?.commit_sha.slice(0, 7) ?? '')
           :key="rowId(item)"
           :model-value="choices[rowId(item)] ?? defaultChoice(item)"
           :item="item"
-          :site-title="item.documentation_id === null ? null : (titleById.get(item.documentation_id) ?? null)"
+          :site-title="item.article_id === null ? null : (titleById.get(item.article_id) ?? null)"
           :link-options="linkOptions"
           :link-unavailable="articles === null"
           :unverified="rowId(item) in unverified"

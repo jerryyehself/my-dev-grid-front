@@ -66,7 +66,7 @@ async function getScopeNames(): Promise<Map<number, string>> {
   return scopeNameById
 }
 
-async function getProjectScopeId(): Promise<number> {
+export async function getProjectScopeId(): Promise<number> {
   const names = await getScopeNames()
   for (const [id, name] of names) if (name === 'project') return id
   throw new Error("Scope 'project' 不存在，無法過濾 Implementation")

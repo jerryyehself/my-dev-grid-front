@@ -26,6 +26,7 @@ import {
 import { takeNotice } from './techniqueState'
 import {
   isDefiniteRejection,
+  linkEnds,
   linkName,
   linksByKind,
   predicateLabel,
@@ -556,7 +557,8 @@ async function writeLink(link: TechniqueLink, relationId: number | null) {
           文章 · <span class="ta-num">{{ byKind.article.length }}</span>
         </h2>
         <div v-if="byKind.article.length" class="ta-panel ta-links">
-          <div v-for="link in byKind.article" :key="link.id" class="ta-row">
+          <!-- 文章可能來自兩張連結表，id 只在同一張表裡不重複 -->
+          <div v-for="link in byKind.article" :key="`${link.source}-${link.id}`" class="ta-row">
             <div class="ta-who">{{ linkName(link) }}</div>
             <div class="ta-pred">
               <b>{{ predicateLabel(link.predicate) }}</b>
@@ -565,7 +567,7 @@ async function writeLink(link: TechniqueLink, relationId: number | null) {
               <router-link
                 class="ta-btn ta-gho"
                 :aria-label="`編輯文章 ${linkName(link)}`"
-                :to="{ name: 'article-editor', params: { id: link.subject_id } }"
+                :to="{ name: 'article-editor', params: { id: linkEnds(link).other.id } }"
               >
                 編輯文章
               </router-link>

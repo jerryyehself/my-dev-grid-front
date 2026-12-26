@@ -9,7 +9,7 @@ import {
   mergeTechnique,
   type MergePreview,
 } from './techniqueApi'
-import { projectLink, technique } from './techniqueFixtures'
+import { articleLink, movedArticleLink, projectLink, technique } from './techniqueFixtures'
 import { mountAt } from './techniqueTestMount'
 
 vi.mock('@/api/techniques', () => ({ fetchTechniques: vi.fn() }))
@@ -118,6 +118,33 @@ describe('TechniqueMergeView 預覽', () => {
         .find((a) => a.text() === '改 A 的述詞')!
         .attributes('href'),
     ).toBe('/admin/techniques/1?edit=100&back=2')
+  })
+
+  it.each([
+    ['還沒搬的', articleLink(1, 14, '一篇文章', 1), articleLink(2, 14, '一篇文章', 2), 14],
+    ['搬過的', movedArticleLink(1, 25, '一篇文章', 1), movedArticleLink(2, 25, '一篇文章', 2), 25],
+  ])('它應該讓%s文章的衝突連到那篇的編輯頁', async (...[, link, existing, id]) => {
+    vi.mocked(fetchMergePreview).mockResolvedValue({
+      can_merge: false,
+      moved: [],
+      removed: [],
+      conflicts: [
+        {
+          reason: 'different_predicate',
+          message: 'x',
+          link: { ...link, end_deleted: false },
+          existing_links: [{ ...existing, end_deleted: false }],
+        },
+      ],
+    })
+    const v = await mountAt('/admin/techniques/1/merge?into=2')
+    expect(v.text()).toContain('一篇文章 同時連到 A 和 B，兩邊述詞不同。')
+    expect(
+      v.wrapper
+        .findAll('a')
+        .find((a) => a.text() === '編輯文章')!
+        .attributes('href'),
+    ).toBe(`/articles/${id}/edit`)
   })
 
   it('它應該照後端的 422 原因說明', async () => {

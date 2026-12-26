@@ -7,7 +7,7 @@ import {
   AuthSessionChangedError,
 } from '@/api/client'
 import type { MergeConflict } from './techniqueApi'
-import { articleLink, projectLink, technique } from './techniqueFixtures'
+import { articleLink, movedArticleLink, projectLink, technique } from './techniqueFixtures'
 import {
   isDefiniteRejection,
   isVersionPair,
@@ -27,6 +27,8 @@ describe('連結的文字', () => {
     ['subjectOfProject', '關於'],
     ['assists', 'AI 輔助'],
     ['about', '討論'],
+    ['discussesTechnique', '討論'],
+    ['techniqueDiscussedBy', '討論'],
     ['specs', '說明'],
     ['somethingNew', '相關'],
     [null, '相關'],
@@ -51,6 +53,9 @@ describe('連結的文字', () => {
     expect(linkType(projectLink(1, 3, 9, 'front'))).toBe('專案，使用')
     expect(linkName(articleLink(2, 5, '一篇文章', 3))).toBe('一篇文章')
     expect(linkType(articleLink(2, 5, '一篇文章', 3))).toBe('文章，討論')
+    // 搬過的文章在受詞那一邊，畫面上的字要一樣
+    expect(linkName(movedArticleLink(2, 16, '一篇文章', 3))).toBe('一篇文章')
+    expect(linkType(movedArticleLink(2, 16, '一篇文章', 3))).toBe('文章，討論')
     expect(linkName({ ...projectLink(1, 3, 9, 'front'), object_title: null })).toBe(
       '（已刪除的項目）',
     )
@@ -133,6 +138,19 @@ describe('splitConflicts', () => {
       20,
     )
     expect(fixable.map((c) => c.name)).toEqual(['一篇文章'])
+  })
+
+  it('它應該把搬過的文章也列為可以改，跟目標無關的一樣不列', () => {
+    const at = (techniqueId: number) => ({
+      ...movedArticleLink(1, 211, '一篇文章', techniqueId),
+      end_deleted: false,
+    })
+    const names = (existing: number) =>
+      splitConflicts([conflict({ link: at(10), existing_links: [at(existing)] })], 20).fixable.map(
+        (c) => c.name,
+      )
+    expect(names(20)).toEqual(['一篇文章'])
+    expect(names(10)).toEqual([])
   })
 
   it.each([

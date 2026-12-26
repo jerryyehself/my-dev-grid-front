@@ -72,6 +72,29 @@ export function articleLink(
   }
 }
 
+/** 搬到 implementations 之後的文章：連結換到技術與作品那張表，技術在主詞、文章在受詞 */
+export function movedArticleLink(
+  id: number,
+  articleId: number,
+  title: string,
+  techniqueId: number,
+): TechniqueLink {
+  return {
+    id,
+    source: 'technique_implementation',
+    kind: 'article',
+    subject_type: 'technique',
+    subject_id: techniqueId,
+    subject_title: `technique ${techniqueId}`,
+    object_type: 'implementation',
+    object_id: articleId,
+    object_title: title,
+    relation_id: 38,
+    predicate: 'techniqueDiscussedBy',
+    manually_set_at: null,
+  }
+}
+
 export const RELATION_IDS: Record<string, number> = { usedBy: 4, assists: 8, subjectOfProject: 30 }
 
 export const RELATIONS = Object.entries(RELATION_IDS).map(([name, id]) => ({ id, name }))

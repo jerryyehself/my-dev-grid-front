@@ -27,6 +27,9 @@ export const PROJECT_PREDICATES = [
 const PREDICATE_LABELS: Record<string, string> = {
   ...Object.fromEntries(PROJECT_PREDICATES.map((p) => [p.name, p.label])),
   about: '討論',
+  // 搬到 implementations 的文章用的是這兩個，跟 about 是同一件事
+  discussesTechnique: '討論',
+  techniqueDiscussedBy: '討論',
   specs: '說明',
   isVersionOf: '版本',
   hasVersion: '版本',
@@ -68,10 +71,22 @@ export function techniqueSentence(
   }
 }
 
+/**
+ * 一條連結的兩端，照「是不是技術」分，不照主詞受詞分：文章搬到 implementations 之後變成受詞，之前是主詞。
+ * 技術之間的連結兩端都是技術，不適用。
+ */
+export function linkEnds(link: TechniqueLink) {
+  const subject = { id: link.subject_id, title: link.subject_title }
+  const object = { id: link.object_id, title: link.object_title }
+  return link.subject_type === 'technique'
+    ? { technique: subject, other: object }
+    : { technique: object, other: subject }
+}
+
 /** 連結另一端的名稱（技術之間的關係是整句） */
 export function linkName(link: TechniqueLink): string {
   if (link.kind === 'technique') return techniqueSentence(link)
-  return nameOf(link.kind === 'implementation' ? link.object_title : link.subject_title)
+  return nameOf(linkEnds(link).other.title)
 }
 
 /** 名稱下面的種類說明，例如「專案，使用」 */
@@ -163,8 +178,8 @@ export function splitConflicts(conflicts: MergeConflict[], intoId: number) {
       c.reason === 'different_predicate' &&
       link &&
       other &&
-      ((link.kind === 'implementation' && other.subject_id === intoId) ||
-        (link.kind === 'article' && other.object_id === intoId))
+      (link.kind === 'implementation' || link.kind === 'article') &&
+      linkEnds(other).technique.id === intoId
     if (editable)
       fixable.push({ key: `${link.source}-${link.id}`, name: linkName(link), link, other })
     else messages.add(c.message)

@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { otherArticleId } from '@/data/articleIds'
 import fixture from './articleMindmapFixture.json'
 import {
   MINDMAP_ARTICLE_IDS,
@@ -31,6 +32,10 @@ describe('hasArticleMindmap', () => {
     [fixture.article_id + 1, false],
     [0, false],
     [Number.NaN, false],
+    // 換過編號之後的同一篇
+    [otherArticleId(fixture.article_id)!, true],
+    [otherArticleId(fixture.article_id)! - 1, false],
+    [otherArticleId(fixture.article_id)! + 1, false],
   ])('它應該對文章 %s 回 %s', (id, expected) => {
     expect(hasArticleMindmap(id)).toBe(expected)
   })
@@ -64,6 +69,15 @@ describe('createMindmapLoader', () => {
     expect(await load(id)).toBeNull()
   })
 
+  it('它應該讓新舊兩個編號拿到同一份資料，只載一次', async () => {
+    const fetchData = vi.fn().mockResolvedValue(fixture)
+    const load = createMindmapLoader(fetchData)
+    const data = await load(otherArticleId(id)!)
+    expect(data?.article_id).toBe(id)
+    expect(await load(id)).toBe(data)
+    expect(fetchData.mock.calls).toEqual([[id]])
+  })
+
   it('它應該在載入失敗時回 null，下一次再試', async () => {
     const fetchData = vi.fn().mockRejectedValueOnce(new Error('chunk gone')).mockResolvedValueOnce(fixture)
     const load = createMindmapLoader(fetchData)
@@ -94,5 +108,29 @@ describe('fetchPublishedMindmap（正式 build 的資料來源）', () => {
     const load = createMindmapLoader(fetchPublishedMindmap)
     // 測試環境是 DEV，hasArticleMindmap 只認 fixture 那篇（14），所以拿 14 走完整流程
     expect((await load(14))?.nodes.length).toBeGreaterThan(0)
+  })
+})
+
+describe('正式 build 的 5 篇', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it.each([13, 14, 15, 16, 17, 24, 25, 26, 27, 28])('它應該讓文章 %i 用這個編號就拿得到心智圖', async (id) => {
+    vi.stubEnv('DEV', false)
+    vi.resetModules()
+    const source = await import('./articleMindmapSource')
+    expect(source.hasArticleMindmap(id)).toBe(true)
+    expect((await source.loadArticleMindmap(id))?.article_id).toBe(id > 22 ? id - 11 : id)
+  })
+
+  // 12 與 18 以後沒有上線的心智圖，換過編號也一樣
+  it.each([12, 18, 22, 23, 29, 33])('它應該讓文章 %i 沒有心智圖', async (id) => {
+    vi.stubEnv('DEV', false)
+    vi.resetModules()
+    const source = await import('./articleMindmapSource')
+    expect(source.hasArticleMindmap(id)).toBe(false)
+    expect(await source.loadArticleMindmap(id)).toBeNull()
   })
 })
