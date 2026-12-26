@@ -55,6 +55,11 @@ describe('AdminView 專案一區', () => {
     expect(checked(w, 'gamma-kit')).toBe('true')
   })
 
+  it('它應該說明專案是從 GitHub 同步的', async () => {
+    const w = await mountView()
+    expect(projectSection(w).text()).toContain('專案由後端從 GitHub repo 自動同步，站上只能切換公開與否。')
+  })
+
   it('它應該顯示專案總數與不公開的數量', async () => {
     const w = await mountView()
 

@@ -46,8 +46,8 @@ const techniques = ref<Technique[] | null>(null)
 const loadError = ref<string | null>(null)
 const check = ref<Check | null>(null)
 const busy = ref(false)
-/** 按下合併之後沒有成功的說明；換對象就清掉 */
-const mergeError = ref<{ title: string; message: string } | null>(null)
+/** 按下合併之後沒有成功的說明；換對象就清掉。blocked：後端擋下了，同一個對象不能再送 */
+const mergeError = ref<{ title: string; message: string; blocked?: boolean } | null>(null)
 
 let alive = true
 onUnmounted(() => (alive = false))
@@ -168,7 +168,7 @@ function choose(event: Event) {
 async function confirm() {
   const a = from.value
   const b = into.value
-  if (!a || !b || !preview.value || busy.value) return
+  if (!a || !b || !preview.value || busy.value || mergeError.value?.blocked) return
   const run = generation
   // 送出後離開這一頁、或換了來源技術：結果不再寫進畫面
   const stale = () => !alive || run !== generation
@@ -188,7 +188,10 @@ async function confirm() {
       const list = await fetchTechniques()
       if (stale()) return
       fresh = true
-      techniques.value = list
+      // 對象整筆不見了也留在清單上，預覽和原因才不會跟著消失
+      techniques.value = list.some((t) => t.id === b.id)
+        ? list
+        : [...list, { ...b, deprecated: true }]
       const now = list.find((t) => t.id === a.id)
       done = Boolean(now?.deprecated && now.replacedById === b.id)
     } catch {
@@ -203,16 +206,29 @@ async function confirm() {
   }
   busy.value = false
   if (failure instanceof ApiValidationError) {
-    const rejected = { title: '沒有合併，什麼都沒有改。', message: writeFailureReason(failure) }
-    // 預覽之後資料變了：重新預覽一次，畫面換成現在的狀態
-    await runPreview()
-    mergeError.value = rejected
+    // 預覽留在畫面上，按鈕停用；原因後面接下一步要做什麼
+    mergeError.value = {
+      title: '沒有合併，什麼都沒有改。',
+      message: rejectedAfterSubmit(a, b, writeFailureReason(failure)),
+      blocked: true,
+    }
     return
   }
   const reason = withoutPeriod(writeFailureReason(failure))
   mergeError.value = fresh
     ? { title: '沒有合併成功。', message: `${reason}。資料沒有變，過一會兒再試一次。` }
     : { title: '不確定有沒有合併成功。', message: `${reason}。重新整理頁面確認。` }
+}
+
+/**
+ * 送出後被後端擋下的說明。對象已經不能用、或變成只差版本，改選別的對象就好；
+ * 其他原因（述詞不同、上下位衝突等）要先處理資料，重新整理後預覽會逐條列出
+ */
+function rejectedAfterSubmit(a: Technique, b: Technique, reason: string): string {
+  const now = techniques.value?.find((t) => t.id === b.id) ?? b
+  if (now.deprecated) return `${now.label} 已經停用或不存在，請在上面的選單改選。`
+  const next = isVersionPair(a, now) ? '請在上面的選單改選。' : '重新整理頁面，看哪些地方要先處理。'
+  return `${withoutPeriod(reason)}。${next}`
 }
 
 /** 搬過去之後兩端是誰（只有技術之間的關係需要再念一次） */
@@ -290,16 +306,8 @@ const rowKey = (link: MergeLink) => `${link.source}-${link.id}`
       </BaseLoadingBlock>
 
       <div v-else-if="check" class="ta-result">
-        <div v-if="mergeError && !preview" class="ta-errbox !mb-3.5" role="alert">
-          <p class="ta-err">
-            <b>{{ mergeError.title }}</b>
-          </p>
-          <p class="ta-body">{{ mergeError.message }}</p>
-        </div>
-
         <template v-if="check.status === 'rejected'">
-          <!-- 剛按下合併被擋下時，上面那一塊已經說了原因，不重複 -->
-          <div v-if="!mergeError" class="ta-errbox" role="alert">
+          <div class="ta-errbox" role="alert">
             <p class="ta-err">
               <b>{{ from.label }} 和 {{ into.label }} 不能合併</b>
             </p>
@@ -419,9 +427,7 @@ const rowKey = (link: MergeLink) => `${link.source}-${link.id}`
           <h3 class="ta-err">不能自動復原</h3>
           <p class="ta-body">
             取消停用只會讓
-            {{
-              from.label
-            }}
+            {{ from.label }}
             回到「啟用中」。搬走的和刪掉的連結都不會回來，要自己查後端的操作紀錄，一條一條補回。
           </p>
 
@@ -432,7 +438,12 @@ const rowKey = (link: MergeLink) => `${link.source}-${link.id}`
             <p class="ta-body">{{ mergeError.message }}</p>
           </div>
           <div class="ta-acts">
-            <button type="button" class="ta-btn ta-box" :disabled="busy" @click="confirm">
+            <button
+              type="button"
+              class="ta-btn ta-box"
+              :disabled="busy || mergeError?.blocked"
+              @click="confirm"
+            >
               {{ busy ? '合併中…' : `合併到 ${into.label}` }}
             </button>
             <router-link

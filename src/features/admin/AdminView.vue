@@ -280,6 +280,7 @@ function show<T>(state: CountState<T>, pick: (v: T) => number): string {
           <span>全部 <span class="font-mono tabular-nums font-bold">{{ show(counts.projects, (v) => v) }}</span></span>
           <span>不公開 <span class="font-mono tabular-nums font-bold">{{ hiddenCount }}</span></span>
         </div>
+        <BaseHint class="leading-[1.8]">專案由後端從 GitHub repo 自動同步，站上只能切換公開與否。</BaseHint>
       </div>
       <ul v-if="projectRows.length" class="m-0 p-0 list-none">
         <li

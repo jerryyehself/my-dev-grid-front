@@ -189,16 +189,55 @@ describe('TechniqueMergeView 合併', () => {
     expect(v.router.currentRoute.value.fullPath).toBe('/admin/techniques/2')
   })
 
-  it('它應該在 422 時顯示原因，並換成重新預覽的結果', async () => {
+  const afterSubmit422 = async (change: () => void, message: string) => {
     vi.mocked(mergeTechnique).mockImplementation(async () => {
-      vi.mocked(fetchMergePreview).mockRejectedValue(rejected('技術「B」也已停用。'))
-      throw new ApiValidationError({ replaced_by_id: '技術「B」也已停用。' })
+      change()
+      throw new ApiValidationError({ replaced_by_id: message })
     })
-    const v = await confirm()
+    return confirm()
+  }
+  const errorText = (v: Awaited<ReturnType<typeof mountAt>>) =>
+    v.wrapper.get('.ta-panel .ta-errbox').findAll('p')[1]!.text()
+
+  it.each([
+    {
+      name: '對象被停用',
+      change: () => (list = list.map((t) => (t.id === 2 ? { ...t, deprecated: true } : t))),
+    },
+    { name: '對象整筆不見', change: () => (list = list.filter((t) => t.id !== 2)) },
+  ])('它應該在送出後被擋下時留著預覽、停用按鈕並請人改選（$name）', async ({ change }) => {
+    const v = await afterSubmit422(change, '技術「B」已刪除或已停用。')
+
     expect(v.text()).toContain('沒有合併，什麼都沒有改。')
-    expect(v.text().match(/技術「B」也已停用。/g)).toHaveLength(1)
-    expect(confirmButton(v)).toBeUndefined()
+    expect(errorText(v)).toBe('B 已經停用或不存在，請在上面的選單改選。')
+    expect(v.text()).toContain('把 A 合併到 B')
+    expect(confirmButton(v)!.attributes('disabled')).toBeDefined()
+    await confirmButton(v)!.trigger('click')
+    expect(mergeTechnique).toHaveBeenCalledTimes(1)
+    expect(fetchMergePreview).toHaveBeenCalledTimes(1)
     expect(v.router.currentRoute.value.name).toBe('technique-merge')
+  })
+
+  it('它應該在兩邊變成只差版本時請人改選', async () => {
+    const v = await afterSubmit422(
+      () => (list = list.map((t) => (t.id === 2 ? { ...t, title: 'A', version: '3' } : t))),
+      '只差版本，不能合併。',
+    )
+    expect(errorText(v)).toBe('只差版本，不能合併。請在上面的選單改選。')
+  })
+
+  it('它應該在其他衝突時請人重新整理看要處理什麼，不叫人改選', async () => {
+    const v = await afterSubmit422(() => {}, '兩邊述詞不同。')
+    expect(errorText(v)).toBe('兩邊述詞不同。重新整理頁面，看哪些地方要先處理。')
+    expect(confirmButton(v)!.attributes('disabled')).toBeDefined()
+  })
+
+  it('它應該在改選別的對象後清掉原因並可以再合併', async () => {
+    const v = await afterSubmit422(() => {}, '兩邊述詞不同。')
+    await v.wrapper.get('select').setValue('4')
+    await flushPromises()
+    expect(v.text()).not.toContain('沒有合併，什麼都沒有改。')
+    expect(confirmButton(v)!.attributes('disabled')).toBeUndefined()
   })
 
   it.each([
