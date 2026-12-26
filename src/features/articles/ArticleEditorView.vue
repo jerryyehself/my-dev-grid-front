@@ -716,7 +716,7 @@ const publish = () => saveWithStatus(true)
           </div>
 
           <BaseHint class="block leading-5 border-t border-(--border-shelf) pt-2.5">
-            自己寫的文章是 post；sourcesite 留給外部官方文件
+            自己寫的文章是 post
           </BaseHint>
         </BaseCard>
 
