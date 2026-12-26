@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import type { GraphDto, GraphEdgeDto, GraphNodeDto } from '@/api/graph'
+import { unifyArticleNodes, type GraphDto, type GraphEdgeDto, type GraphNodeDto } from '@/api/graph'
+import { moveArticles, withOriginalIds } from '@/api/graphFixtures'
 import {
   INSTANCE_SOURCE_LIMIT,
   MIN_SHAPE_ARTICLES,
@@ -808,5 +809,31 @@ describe('buildBehaviorShapes：版本的實作算在沒有版本的技術上', 
     const s = shapeOf(dto, 'diverge')
     expect(s.instance.nodes.filter((n) => n.deadEnd)).toEqual([])
     expect(abstractLabels(s)).toContain('技術：框架')
+  })
+})
+
+describe('buildBehaviorShapes：文章搬到 implementations 之後', () => {
+  const shapesAfterMove = (dto: GraphDto, only?: string[]) =>
+    withOriginalIds(buildBehaviorShapes(unifyArticleNodes(moveArticles(dto, only))), dto)
+
+  it('它應該算出跟搬移之前完全相同的三種形狀', () => {
+    expect(keysOf(prod())).toEqual(['diverge', 'converge'])
+    expect(shapesAfterMove(prod())).toEqual(buildBehaviorShapes(prod()))
+    expect(keysOf(dev())).toEqual(['import'])
+    expect(shapesAfterMove(dev())).toEqual(buildBehaviorShapes(dev()))
+  })
+
+  // 只搬一篇時，它的新編號比還沒搬的都大；文章的先後要照舊編號，才不會換位置
+  it.each(prod().nodes.filter((n) => n.subtype === 'post').map((n) => n.id))(
+    '它應該在只搬了 %s 時也相同',
+    (id) => {
+      expect(shapesAfterMove(prod(), [id])).toEqual(buildBehaviorShapes(prod()))
+    },
+  )
+
+  it('它應該不算搬過的草稿文章', () => {
+    const dto = moveArticles(prod())
+    for (const n of dto.nodes) if (n.subtype === 'work') n.active = false
+    expect(buildBehaviorShapes(unifyArticleNodes(dto))).toEqual([])
   })
 })
