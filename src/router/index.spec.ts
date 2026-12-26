@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises } from '@vue/test-utils'
+import { CHUNK_ERROR_TITLE } from './chunkReload'
 import router from './index'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -201,5 +203,49 @@ describe('router：首頁表頭', () => {
     expect(meta.hideHeader).toBe(true)
     expect(meta.subtitle).toBeUndefined()
     expect(meta.title).toBe('IN / ARCHIVE')
+  })
+})
+
+describe('router：頁面檔案載不到', () => {
+  const chunkMissing = () => {
+    const error = new TypeError('Failed to fetch dynamically imported module')
+    window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: error }))
+    return Promise.reject(error)
+  }
+  let fail: () => void
+  let removeRoute: () => void
+
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await router.push('/about')
+    removeRoute = router.addRoute({
+      path: '/stale',
+      component: () => new Promise<void>((resolve) => (fail = resolve)).then(chunkMissing),
+    })
+    router.push('/stale').catch(() => {})
+    await flushPromises()
+  })
+
+  afterEach(() => {
+    removeRoute()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('它應該顯示訊息，不是沒有反應', async () => {
+    fail()
+    await flushPromises()
+    expect(useAuthStore().notice?.title).toBe(CHUNK_ERROR_TITLE)
+  })
+
+  it('它應該在使用者已經改去要登入的頁面、還在等登入檢查時不顯示', async () => {
+    vi.spyOn(useAuthStore(), 'restore').mockReturnValue(new Promise(() => {}))
+    router.push('/admin')
+    await flushPromises()
+    fail()
+    await flushPromises()
+    expect(useAuthStore().notice).toBeNull()
   })
 })

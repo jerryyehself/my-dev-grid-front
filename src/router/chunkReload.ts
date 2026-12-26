@@ -77,8 +77,10 @@ export function installChunkReload(router: Router, page: PageLoader = window.loc
 
   // 上一頁／下一頁被守衛轉去別頁時，轉過去的那一次是 0 步：router 不會把網址退回來
   let poppedSteps = 0
+  // router 要等第一次換頁結束（成功或失敗）才開始理會上一頁／下一頁，在那之前按的不會換頁，不能記
+  let handlesPop = false
   router.options.history.listen((path, from, info) => {
-    poppedSteps = info.delta
+    if (handlesPop) poppedSteps = info.delta
   })
 
   // 換頁是不是 replace 只有呼叫的那一刻知道，守衛與 onError 都拿不到
@@ -110,6 +112,7 @@ export function installChunkReload(router: Router, page: PageLoader = window.loc
     useAuthStore().setNotice({ tone: 'error', title: CHUNK_ERROR_TITLE, text })
 
   router.afterEach((to, from, failure) => {
+    handlesPop = true
     // 又點了目前這一頁：不會進 beforeEach，但也代表不去原本那一頁了
     if (isNavigationFailure(failure, NavigationFailureType.duplicated)) latest = null
     if (failure) return
@@ -119,6 +122,7 @@ export function installChunkReload(router: Router, page: PageLoader = window.loc
   })
 
   router.onError(async (error, to, from) => {
+    handlesPop = true
     // 有登記 onError 之後 router 就不再自己印錯誤
     console.error(error)
     if (!chunkErrors.has(error)) return

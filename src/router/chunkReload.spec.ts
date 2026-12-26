@@ -23,7 +23,7 @@ const chunkMissing = () => {
 
 let graph: () => Promise<typeof Page>
 /** 網站的守衛（例如要登入），跟 router/index.ts 一樣排在 installChunkReload 後面 */
-let siteGuard: (path: string) => string | true | Promise<true>
+let siteGuard: (path: string) => string | true | Promise<string | true>
 let router: Router
 const page = { assign: vi.fn(), replace: vi.fn(), reload: vi.fn() }
 const reach = vi.fn<typeof fetch>()
@@ -210,6 +210,22 @@ describe('installChunkReload', () => {
     expect(reloads()).toEqual([1, 2, 0])
   })
 
+  it('它應該在兩個 replace 同時進行時，前一個結束不影響後一個', async () => {
+    let redirect!: (path: string) => void
+    siteGuard = (path) =>
+      path === '/guarded' ? new Promise<string>((resolve) => (redirect = resolve)) : true
+    await go('/')
+    const first = router.replace('/about')
+    const second = router.replace('/guarded').catch(() => {})
+    await first
+    await flushPromises()
+    redirect('/graph')
+    await second
+    await flushPromises()
+    expect(page.replace.mock.calls).toEqual([['http://localhost:3000/graph']])
+    expect(reloads()).toEqual([0, 1, 0])
+  })
+
   it.each(['//example.com/x', '/\\example.com/x', '///example.com'])(
     '它應該只開自己網域的網址：%s',
     async (path) => {
@@ -320,6 +336,65 @@ describe('installChunkReload', () => {
       expect(reloads()).toEqual([0, 0, 0])
       expect(window.location.pathname).toBe('/about')
       expect(message()).toEqual(failedWith(CHUNK_ERROR_UNSAVED))
+    })
+
+    describe.each(['/graph', '/projects'])('第一頁還在載入時按過上一頁，之後點 %s', (path) => {
+      let settleFirst: (page: Promise<typeof Page>) => Promise<unknown>
+      beforeEach(async () => {
+        await go('/')
+        router.options.history.destroy()
+        window.history.pushState({ position: 0 }, '', '/projects')
+        window.history.pushState({ position: 1 }, '', '/slow')
+        install(createWebHistory())
+        let answer!: (page: Promise<typeof Page>) => void
+        const slow = new Promise<typeof Page>((resolve) => (answer = resolve))
+        router.addRoute({ path: '/slow', component: () => slow })
+        router.addRoute({ path: '/projects', component: chunkMissing })
+        const first = router.push('/slow').catch(() => {})
+        settleFirst = async (result) => {
+          answer(result)
+          await first
+          await settle()
+        }
+        await flushPromises()
+        window.history.back()
+        await popped()
+      })
+
+      const expectReload = () => {
+        expect(reloads().reduce((sum, n) => sum + n)).toBe(1)
+        expect(message()).toBeNull()
+      }
+
+      it('它應該在第一頁載好之後照樣重新載入', async () => {
+        await settleFirst(Promise.resolve(Page))
+        await go(path)
+        expectReload()
+      })
+
+      it('它應該在第一頁載入失敗之後照樣重新載入', async () => {
+        await settleFirst(Promise.reject(new Error('程式錯誤')))
+        await go(path)
+        expectReload()
+      })
+
+      it('它應該在第一頁還沒載好時照樣重新載入', async () => {
+        await go(path)
+        expectReload()
+      })
+    })
+
+    it('它應該在第一頁載入失敗之後，按上一頁照樣走到那一筆紀錄再重新載入', async () => {
+      router.options.history.destroy()
+      window.history.pushState({ position: 0 }, '', '/graph')
+      window.history.pushState({ position: 1 }, '', '/broken')
+      install(createWebHistory())
+      await go('/broken')
+      window.history.back()
+      await popped()
+      await settle()
+      expect(reloads()).toEqual([0, 0, 1])
+      expect(window.location.pathname).toBe('/graph')
     })
 
     it('它應該在上一頁被轉到載不到的頁面時直接開那一頁', async () => {
