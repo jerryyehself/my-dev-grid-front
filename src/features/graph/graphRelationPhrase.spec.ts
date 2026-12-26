@@ -50,6 +50,31 @@ describe('edgeRelation', () => {
     expect(brief(edgeRelation(tech, impl, 'assists'))).toEqual(['my-dev-grid', '使用', 'Vue'])
   })
 
+  // 文章搬到 implementations 之後的五對述詞；文章在圖譜上仍是文件類
+  const post = { domainType: 'documentation' as const, label: '一篇文章', subtype: 'post' }
+  const post2 = { ...post, label: '另一篇文章' }
+  it.each([
+    ['discussesTechnique', 'techniqueDiscussedBy', tech, '討論', '被討論'],
+    ['discussesProject', 'projectDiscussedBy', impl, '討論', '被討論'],
+    ['referencesDocument', 'documentReferencedBy', doc, '引用', '被引用'],
+    ['referencesWork', 'workReferencedBy', post2, '引用', '被引用'],
+    ['influencesProject', 'influencedByWork', impl, '影響', '被影響'],
+  ])('它應該讓 %s／%s 都以文章為主詞，路徑反著走時用被動', (forward, reverse, other, verb, passive) => {
+    const expected = ['一篇文章', verb, other.label]
+    expect(brief(edgeRelation(post, other, forward))).toEqual(expected)
+    expect(brief(edgeRelation(other, post, reverse))).toEqual(expected)
+
+    const from = { ...post, id: 'a' }
+    const to = { ...other, id: 'b' }
+    for (const edge of [
+      { source: 'a', target: 'b', predicate: forward },
+      { source: 'b', target: 'a', predicate: reverse },
+    ]) {
+      expect(routeSegmentVerb(from, to, edge)).toBe(verb)
+      expect(routeSegmentVerb(to, from, edge)).toBe(passive)
+    }
+  })
+
   it('它應該在跨類而述詞不認得、或述詞跟兩端類別對不上時標「相關」，不退回類別預設', () => {
     // 不認得的述詞：不能因為是文件→技術就標成「說明」
     expect(brief(edgeRelation(doc, tech, 'somethingNew'))).toEqual(['Vue 官方文件', '相關', 'Vue'])

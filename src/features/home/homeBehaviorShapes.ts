@@ -1,4 +1,5 @@
 import type { GraphDto, GraphNodeDto, GraphNodeType } from '@/api/graph'
+import { oldArticleId } from '@/data/articleIds'
 import { TYPE_LABEL, nodeKindLabel } from '@/features/graph/graphTypes'
 import { CATEGORY_LABEL } from '@/features/projects/useProjectsFilter'
 
@@ -8,12 +9,14 @@ import { CATEGORY_LABEL } from '@/features/projects/useProjectsFilter'
 //   線的 strokeWeight 是「有幾個實例走過這一段」，只給畫線粗細用，不顯示給讀者
 // - instance（一組實例）：用真名畫的一條代表路徑，給預設收合的「看一個實例」
 // 三種形狀：
-// - 整理資料（import）：多份外部文件 → 一篇文章（文章的 references 引文）
+// - 整理資料（import）：多份外部文件 → 一篇文章（文章的 references／referencesDocument 引文）
 // - 延伸應用（diverge）：一篇文章 → 不同次分類的技術 → 實作
 // - 常用技術（converge）：兩篇以上文章談同一個技術 → 實作
 // 這個檔案只算資料，不畫圖；畫法在元件。
 //
 // 共同規則：
+// - 文章有兩種存法（documentations、搬到 implementations 之後），節點在 api/graph.ts 的 unifyArticleNodes()
+//   已經統一成 documentation＋post，邊也都從文章出發；這裡只需要認兩組述詞
 // - 只用已發布的文章（subtype 是 post 而且 active 為 true）。沒登入時，未公開文件的 subtype 被遮成 null，
 //   登入時 subtype 照給、靠 active 區分；兩個條件都要才算，缺 active（舊快照）一律不算
 // - 技術 → 實作只看 usedBy；沒有版本的技術（例如 Vue）連它各版本（版本 isVersionOf Vue）用到的實作一起算
@@ -118,12 +121,14 @@ interface GraphIndex {
   nodes: Map<string, ShapeGraphNode>
   /** 述詞 → 起點 id → 終點 id（去重，保留資料裡的先後） */
   out: Map<string, Map<string, string[]>>
-  /** 已發布的文章，id 數字由小到大 */
+  /** 已發布的文章，編號由小到大；搬過的文章用舊編號排，搬移前後與搬到一半順序都相同 */
   posts: ShapeGraphNode[]
 }
 
 const idNumber = (id: string) => Number(id.slice(id.lastIndexOf('-') + 1)) || 0
 const byIdNumber = (a: { id: string }, b: { id: string }) => idNumber(a.id) - idNumber(b.id)
+const articleOrder = (id: string) =>
+  (id.startsWith('implementation-') ? oldArticleId(idNumber(id)) : null) ?? idNumber(id)
 // 不用 localeCompare：結果跟系統語系無關，每次載入同一份資料排出同一個順序
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const compareLabel = (a: ShapeGraphNode, b: ShapeGraphNode) =>
@@ -157,7 +162,7 @@ function buildIndex(dto: GraphDto | null | undefined): GraphIndex {
 
   const posts = [...nodes.values()]
     .filter((n) => n.type === 'documentation' && n.subtype === 'post')
-    .sort(byIdNumber)
+    .sort((a, b) => articleOrder(a.id) - articleOrder(b.id))
   return { nodes, out, posts }
 }
 
@@ -176,9 +181,11 @@ function nodesOf(
     .filter((n) => n.type === type)
 }
 
-/** 文章 about 的技術 */
-const techniquesOfPost = (ix: GraphIndex, post: ShapeGraphNode) =>
-  nodesOf(ix, 'about', post.id, 'technique')
+/** 文章討論的技術（about；搬過的文章是 discussesTechnique） */
+const techniquesOfPost = (ix: GraphIndex, post: ShapeGraphNode) => [
+  ...nodesOf(ix, 'about', post.id, 'technique'),
+  ...nodesOf(ix, 'discussesTechnique', post.id, 'technique'),
+]
 
 /**
  * 技術的實作：只算 usedBy。連到它任一版本的實作也算它的（用了 Vue 3 就是用了 Vue），版本自己不反過來拿
@@ -194,11 +201,12 @@ function implementationsOf(ix: GraphIndex, technique: ShapeGraphNode): ShapeGrap
   return [...new Map(found.map((i) => [i.id, i])).values()].sort(byIdNumber)
 }
 
-/** 文章的外部來源：references 邊指到的文件，不含另一篇文章，也不含沒有 subtype 的（被遮掉的未公開文件） */
+/** 文章的外部來源：references（搬過的文章是 referencesDocument）邊指到的文件，不含另一篇文章，也不含沒有 subtype 的（被遮掉的未公開文件） */
 const citedDocuments = (ix: GraphIndex, post: ShapeGraphNode) =>
-  nodesOf(ix, 'references', post.id, 'documentation').filter(
-    (n) => typeof n.subtype === 'string' && n.subtype !== 'post',
-  )
+  [
+    ...nodesOf(ix, 'references', post.id, 'documentation'),
+    ...nodesOf(ix, 'referencesDocument', post.id, 'documentation'),
+  ].filter((n) => typeof n.subtype === 'string' && n.subtype !== 'post')
 
 // ---------- 節點
 

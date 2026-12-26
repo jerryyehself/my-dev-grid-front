@@ -12,8 +12,9 @@ import GraphPoc3D from './GraphPoc3D.vue'
 import GraphPathSearch from './GraphPathSearch.vue'
 import GraphPathDiagram from './GraphPathDiagram.vue'
 import type { GraphPocSelection } from './graphPocData'
-import { fetchGraphOrDemo, type GraphDto, type GraphPathDto } from '@/api/graph'
+import { fetchGraphOrDemo, unifyPathArticles, type GraphDto, type GraphPathDto } from '@/api/graph'
 import { LOADING_GRAPH_TEXT } from '@/copy/common'
+import { resolveFocusNodeId } from './graphFocus'
 import { hideUnpublishedNodes } from './graphVisibility'
 
 const route = useRoute()
@@ -34,10 +35,13 @@ const loadError = ref<string | null>(null)
 // 2D 用自由排版（D-87 比較過）：這頁是拿來追關係、查路徑的，排版要先讓「誰連到誰」好讀，
 // 每份官方文件貼在它說明的技術旁邊，自成一群的專案也看得出來。
 const graphData = shallowRef<GraphDto | null>(null)
+// 還沒藏起未公開節點的整張圖，只給路徑結果認文章用
+const fullGraph = shallowRef<GraphDto | null>(null)
 const graphDataError = ref<string | null>(null)
 onMounted(async () => {
   const { dto, loadError: error } = await fetchGraphOrDemo()
   graphDataError.value = error
+  fullGraph.value = dto
   // 未公開的文件節點與它們的邊先拿掉（開關見 graphVisibility.ts）；focus、詳情卡索引、畫布都吃這份
   graphData.value = hideUnpublishedNodes(dto)
 })
@@ -60,15 +64,16 @@ const canvas = ref<InstanceType<typeof KnowledgeGraphCanvas>>()
 
 // /graph?focus=<節點 id>（例如首頁讀出列的「在圖譜中看」）：2D 畫布選取並置中放大那個節點，詳情卡跟著換，
 // 等於讀者在這頁自己點了它。id 不在資料裡（打錯、已下架、舊連結）、focus 不是單一字串、或在 3D 檢視，
-// 一律當沒有這個參數，頁面照常打開、不報錯。
+// 一律當沒有這個參數，頁面照常打開、不報錯。文章的新舊節點 id 都認（graphFocus.ts）。
 // 同一個 focus 值只套用一次：套用過、讀者又切去 3D，切回 2D 時不再把詳情卡跟鏡頭拉回那個節點
 // （讀者中間可能已經點了別的）。只有網址上的 focus 值本身換了才會重新套用。
 const consumedFocus = ref<string | null>(null)
 let appliedFocus: string | null = null
 const focusTarget = computed(() => {
   const f = route.query.focus
-  if (mode.value !== '2d' || typeof f !== 'string' || !f || f === consumedFocus.value) return null
-  return graphData.value?.nodes.some((n) => n.id === f) ? f : null
+  if (mode.value !== '2d' || typeof f !== 'string' || !f || !graphData.value) return null
+  const id = resolveFocusNodeId(graphData.value.nodes, f)
+  return id === consumedFocus.value ? null : id
 })
 // 離開 2D 時，已經套用過的 focus 記成用掉了；畫布換成 3D 再掛回來時 :focus-node-id 就是 null，不會重新聚焦
 watch(mode, (m) => {
@@ -129,6 +134,10 @@ watch(selected, async (sel) => {
 // （既不高亮、也不顯示路徑清單或找不到路徑的訊息）。found=false 才是「查過了，
 // 但真的沒有路徑」，兩者要分清楚，不能都用 null 表示。
 const pathResult = ref<GraphPathDto | null>(null)
+// 路徑的回應分不出文章和專案，要對照圖上的節點；圖還沒載入時先照原樣顯示
+const shownPath = computed(() =>
+  pathResult.value && fullGraph.value ? unifyPathArticles(pathResult.value, fullGraph.value) : pathResult.value,
+)
 </script>
 
 <template>
@@ -149,7 +158,7 @@ const pathResult = ref<GraphPathDto | null>(null)
         :height="520"
         details="emit"
         label="知識圖譜"
-        :highlight-path="pathResult"
+        :highlight-path="shownPath"
         :focus-node-id="focusTarget"
         @select="selected = $event"
       />
@@ -160,7 +169,7 @@ const pathResult = ref<GraphPathDto | null>(null)
 
     <!-- 捷運路線圖式的路徑清單／找不到路徑的誠實空狀態——GraphPathSearch 起訖點都選
          好才會真的查詢，pathResult 是 null 代表還沒查，這裡不用顯示任何東西。 -->
-    <GraphPathDiagram v-if="pathResult" :path="pathResult" />
+    <GraphPathDiagram v-if="shownPath" :path="shownPath" />
 
     <!-- 3D 的圖例與操作說明。2D 的圖例、操作說明在畫布元件裡（D-87），這裡不重複 -->
     <div
