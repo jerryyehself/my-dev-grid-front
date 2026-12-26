@@ -453,4 +453,18 @@ describe('OntologyRelationEditView 還沒儲存的內容', () => {
     expect(router.currentRoute.value.name).toBe('ontology-relation-edit')
     expect(hasUnsavedChanges()).toBe(false)
   })
+
+  it('它應該在沒改就按儲存、結果還沒回來時算有，失敗之後算沒有', async () => {
+    const one = rel(1, 'about', DOC, TECH, null)
+    let fail!: () => void
+    vi.mocked(updateRelation).mockReturnValue(
+      new Promise((resolve, reject) => (fail = () => reject(new Error('連線失敗')))),
+    )
+    const { wrapper } = await mountView([one], one)
+    await save(wrapper)
+    expect(hasUnsavedChanges()).toBe(true)
+    fail()
+    await flushPromises()
+    expect(hasUnsavedChanges()).toBe(false)
+  })
 })

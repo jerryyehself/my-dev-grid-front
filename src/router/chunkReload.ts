@@ -7,7 +7,13 @@
 //   代表重新載入沒有用，只顯示訊息。
 // - 重新載入前先確認連得上網站，連不上就留在原本的頁面，不要換成瀏覽器的斷線畫面。
 // - 有還沒儲存的內容時不重新載入，請使用者先儲存（useUnsavedChanges）。
-import { START_LOCATION, type Router } from 'vue-router'
+import {
+  isNavigationFailure,
+  NavigationFailureType,
+  START_LOCATION,
+  type RouteLocationNormalized,
+  type Router,
+} from 'vue-router'
 import { hasUnsavedChanges } from '@/composables/useUnsavedChanges'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -55,28 +61,57 @@ async function canReach(url: string): Promise<boolean> {
 
 type PageLoader = Pick<Location, 'assign' | 'replace' | 'reload'>
 
-/** 要在 app.use(router) 之前呼叫，第一次換頁才接得到。page 只有測試會傳 */
+/** 一次換頁。router 從頭到尾用同一個 to 物件，拿它認是哪一次 */
+interface Attempt {
+  to: RouteLocationNormalized
+  /** 上一頁／下一頁走了幾步，其他換頁是 0 */
+  steps: number
+  /** router.replace：不留目前這一筆瀏覽紀錄 */
+  replaced: boolean
+}
+
+/** 要在 app.use(router) 與其他 beforeEach 之前呼叫，每次換頁一開始就記得到。page 只有測試會傳 */
 export function installChunkReload(router: Router, page: PageLoader = window.location): void {
   const chunkErrors = new WeakSet<Error>()
   window.addEventListener('vite:preloadError', (event) => chunkErrors.add(event.payload))
 
-  // 這次換頁是上一頁／下一頁時走了幾步，其他換頁是 0。被守衛轉去別頁的不算：router 不會把網址退回來
-  let popped: { path: string; steps: number } | null = null
-  let steps = 0
-  let navigation = 0
+  // 上一頁／下一頁被守衛轉去別頁時，轉過去的那一次是 0 步：router 不會把網址退回來
+  let poppedSteps = 0
   router.options.history.listen((path, from, info) => {
-    popped = { path, steps: info.delta }
+    poppedSteps = info.delta
   })
+
+  // 換頁是不是 replace 只有呼叫的那一刻知道，守衛與 onError 都拿不到
+  let replacing: string | null = null
+  const replace = router.replace
+  router.replace = (to) => {
+    const path = router.resolve(to).fullPath
+    replacing = path
+    const done = replace(to)
+    const clear = () => {
+      if (replacing === path) replacing = null
+    }
+    done.then(clear, clear)
+    return done
+  }
+
+  /** 使用者最後要去的那一次；檔案可能過一陣子才載入失敗，那時他可能已經去了別頁 */
+  let latest: Attempt | null = null
   router.beforeEach((to) => {
-    navigation += 1
-    steps = popped && router.resolve(popped.path).fullPath === to.fullPath ? popped.steps : 0
-    popped = null
+    latest = {
+      to,
+      steps: poppedSteps,
+      replaced: (to.redirectedFrom ?? to).fullPath === replacing,
+    }
+    poppedSteps = 0
   })
 
   const showError = (text: string) =>
     useAuthStore().setNotice({ tone: 'error', title: CHUNK_ERROR_TITLE, text })
 
   router.afterEach((to, from, failure) => {
+    // 又點了目前這一頁：不會進 beforeEach，但也代表不去原本那一頁了
+    if (isNavigationFailure(failure, NavigationFailureType.duplicated)) latest = null
     if (failure) return
     forgetReload()
     const auth = useAuthStore()
@@ -88,18 +123,20 @@ export function installChunkReload(router: Router, page: PageLoader = window.loc
     console.error(error)
     if (!chunkErrors.has(error)) return
 
-    const failed = navigation
-    const back = steps
+    const attempt = latest
+    if (attempt?.to !== to) return
+    const back = attempt.steps
     // 上一頁／下一頁失敗時 router 會把網址退回原本那一頁，等它退完才能再走過去
     const returned =
       back === 0
         ? null
         : new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
-    const url = new URL(router.resolve(to).href, window.location.href)
+    // 接在自己的網域後面，不當成相對網址解析：兩個斜線開頭的路徑會變成別的網站
+    const url = new URL(window.location.origin + router.resolve(to).href)
     const reachable = !hasReloaded() && (await canReach(url.href))
     await returned
     // 等的時候使用者又去了別頁，以那一次為準
-    if (failed !== navigation) return
+    if (latest !== attempt) return
 
     if (!reachable) return showError(CHUNK_ERROR_RETRY)
     if (hasUnsavedChanges()) return showError(CHUNK_ERROR_UNSAVED)
@@ -114,7 +151,7 @@ export function installChunkReload(router: Router, page: PageLoader = window.loc
     } else if (url.pathname + url.search === window.location.pathname + window.location.search) {
       // 開網站的第一頁就載不到：網址已經是那一頁，assign 遇到只有 #段落 的網址不會重新載入
       page.reload()
-    } else if (from === START_LOCATION) {
+    } else if (from === START_LOCATION || attempt.replaced) {
       page.replace(url.href)
     } else {
       page.assign(url.href)

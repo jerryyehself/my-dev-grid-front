@@ -22,8 +22,8 @@ const chunkMissing = () => {
 }
 
 let graph: () => Promise<typeof Page>
-/** 網站的守衛（例如要登入）登記得比 installChunkReload 早 */
-let siteGuard: (path: string) => string | true
+/** 網站的守衛（例如要登入），跟 router/index.ts 一樣排在 installChunkReload 後面 */
+let siteGuard: (path: string) => string | true | Promise<true>
 let router: Router
 const page = { assign: vi.fn(), replace: vi.fn(), reload: vi.fn() }
 const reach = vi.fn<typeof fetch>()
@@ -45,8 +45,8 @@ function install(history = createMemoryHistory()) {
       { path: '/guarded', component: Page, beforeEnter: () => '/graph' },
     ],
   })
-  router.beforeEach((to) => siteGuard(to.path))
   installChunkReload(router, page)
+  router.beforeEach((to) => siteGuard(to.path))
 }
 
 const go = async (path: string) => {
@@ -159,6 +159,70 @@ describe('installChunkReload', () => {
     expect(router.currentRoute.value.path).toBe('/about')
     expect(message()).toBeNull()
   })
+
+  describe('檔案過一陣子才載入失敗', () => {
+    let fail: () => void
+    beforeEach(async () => {
+      graph = () =>
+        new Promise<void>((resolve) => (fail = resolve)).then(chunkMissing)
+      await go('/')
+      router.push('/graph').catch(() => {})
+      await flushPromises()
+    })
+
+    it('它應該在使用者還在等時重新載入', async () => {
+      fail()
+      await flushPromises()
+      expect(reloads()).toEqual([1, 0, 0])
+    })
+
+    it.each([
+      ['已經打開別頁', '/about', () => true as const],
+      ['又點了目前這一頁', '/', () => true as const],
+      ['正要去的別頁還在等登入檢查', '/about', () => new Promise<true>(() => {})],
+    ])('它應該在使用者%s時什麼都不做', async (name, path, guard) => {
+      siteGuard = guard
+      router.push(path)
+      await flushPromises()
+      const { path: shown } = router.currentRoute.value
+      fail()
+      await flushPromises()
+      expect(reach).not.toHaveBeenCalled()
+      expect(reloads()).toEqual([0, 0, 0])
+      expect(message()).toBeNull()
+      expect(router.currentRoute.value.path).toBe(shown)
+    })
+  })
+
+  it('它應該在 replace 載不到時也用取代的，被守衛轉走也一樣；之後的一般換頁不受影響', async () => {
+    await go('/')
+    await router.replace('/guarded').catch(() => {})
+    await flushPromises()
+    expect(page.replace.mock.calls).toEqual([['http://localhost:3000/graph']])
+
+    window.sessionStorage.clear()
+    await router.replace('/graph').catch(() => {})
+    await flushPromises()
+    expect(reloads()).toEqual([0, 2, 0])
+
+    window.sessionStorage.clear()
+    await go('/graph')
+    expect(reloads()).toEqual([1, 2, 0])
+  })
+
+  it.each(['//example.com/x', '/\\example.com/x', '///example.com'])(
+    '它應該只開自己網域的網址：%s',
+    async (path) => {
+      router.addRoute({ path: '/:all(.*)*', component: () => graph() })
+      await go('/')
+      await go(path)
+      const urls = [reach.mock.calls[0]?.[0], page.assign.mock.calls[0]?.[0]]
+      expect(urls.map((url) => new URL(String(url)).origin)).toEqual([
+        'http://localhost:3000',
+        'http://localhost:3000',
+      ])
+    },
+  )
 
   it('它應該在開網站的第一頁就載不到時重新載入目前的網址，#段落 不影響', async () => {
     window.history.replaceState(null, '', '/graph#a')
