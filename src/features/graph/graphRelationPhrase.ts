@@ -12,6 +12,9 @@ import { TYPE_LABEL, nodeKindLabel } from './graphTypes'
 // 意思是「這份文件是這個技術的說明」；文章提到某個技術是 about／subjectOf（schema.org），
 // 那是另一種關係，譯「討論」：about 指「整篇在講這個」，「提及」在辭典裡是順帶提到，意思太輕；
 // 「論及」太書面，所以都不選。文章連到專案的 aboutProject／projectSubjectOf 是同一種關係，同樣譯「討論」。
+//
+// 文章搬到 implementations 之後用另外五對述詞（discussesTechnique 等），但在圖譜上仍然是文件類
+// （api/graph.ts 的 unifyArticleNodes()），所以下面的主詞類別照樣是 documentation。
 
 export interface PhraseNode {
   domainType: GraphNodeType
@@ -53,6 +56,8 @@ const DOCUMENTS: CrossVerb = { from: 'documentation', to: 'implementation', verb
 const USES: CrossVerb = { from: 'implementation', to: 'technique', verb: '使用' }
 const ABOUT_TECHNIQUE: CrossVerb = { from: 'documentation', to: 'technique', verb: '討論' }
 const ABOUT_IMPLEMENTATION: CrossVerb = { from: 'documentation', to: 'implementation', verb: '討論' }
+// 文章的做法已經被專案採用（W3C PROV-O 的 influenced），主詞是文章
+const INFLUENCES: CrossVerb = { from: 'documentation', to: 'implementation', verb: '影響' }
 // 實作連到技術的「關於」連線（專案在講這個技術，但程式裡沒有使用證據；樣式見 linkStyle.ts）：
 // 動詞沿用圖例已有的「關於」，主詞一律是實作，跟「使用」同一個方向
 const PROJECT_ABOUT: CrossVerb = { from: 'implementation', to: 'technique', verb: '關於' }
@@ -73,6 +78,12 @@ const CROSS_PREDICATE: Record<string, CrossVerb[]> = {
   // 後端把文件→專案的 about 另外拆成這一對述詞
   aboutProject: [ABOUT_IMPLEMENTATION],
   projectSubjectOf: [ABOUT_IMPLEMENTATION],
+  discussesTechnique: [ABOUT_TECHNIQUE],
+  techniqueDiscussedBy: [ABOUT_TECHNIQUE],
+  discussesProject: [ABOUT_IMPLEMENTATION],
+  projectDiscussedBy: [ABOUT_IMPLEMENTATION],
+  influencesProject: [INFLUENCES],
+  influencedByWork: [INFLUENCES],
   // 圖譜 API 回的是 subjectOfProject（技術 → 實作）；projectAbout 是它的反向名稱
   subjectOfProject: [PROJECT_ABOUT],
   projectAbout: [PROJECT_ABOUT],
@@ -87,6 +98,11 @@ const SAME_CLASS_VERB: Record<string, { verb: string; swap: boolean }> = {
   isRequiredBy: { verb: '需要', swap: true },
   [VERSION_OF]: { verb: '版本', swap: false },
   [HAS_VERSION]: { verb: '版本', swap: true },
+  // 文章引用外部來源、引用另一篇文章；「被引用」跟首頁行為模式的說法相同
+  referencesDocument: { verb: '引用', swap: false },
+  documentReferencedBy: { verb: '引用', swap: true },
+  referencesWork: { verb: '引用', swap: false },
+  workReferencedBy: { verb: '引用', swap: true },
 }
 
 /** 連線卡「起點／關係／終點」：source/target 是邊原本的方向，predicate 是邊的述詞 */
@@ -135,6 +151,8 @@ const PASSIVE_VERB: Record<string, string> = {
   記錄: '被記錄',
   討論: '被討論',
   需要: '被需要',
+  引用: '被引用',
+  影響: '被影響',
   版本: '有版本',
   // 從技術走向「關於」它的實作：技術是那個實作的主題
   關於: '是主題',

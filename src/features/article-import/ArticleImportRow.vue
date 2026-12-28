@@ -50,9 +50,9 @@ const action = computed<ImportAction | 'none'>({
   },
 })
 const target = computed<number | null>({
-  get: () => choice.value.documentationId,
+  get: () => choice.value.articleId,
   set: (value) => {
-    choice.value = { ...choice.value, documentationId: value }
+    choice.value = { ...choice.value, articleId: value }
   },
 })
 const overwrite = computed<boolean>({
@@ -112,13 +112,16 @@ const badgeClass = computed(
         <BaseHint class="!tracking-[0.04em] break-all">
           <template v-if="item.key">{{ item.key }} · </template>{{ item.path }}
         </BaseHint>
-        <p v-if="item.documentation_id !== null" class="m-0 text-(length:--type-label-size) text-(--text-ink-body)">
+        <p v-if="(item.article_id ?? item.documentation_id) !== null" class="m-0 text-(length:--type-label-size) text-(--text-ink-body)">
           站上文章：
+          <!-- 對到的文件不是文章時沒有編輯頁可以開，只寫編號 -->
+          <template v-if="item.article_id === null">#{{ item.documentation_id }}</template>
           <router-link
-            :to="{ name: 'article-editor', params: { id: item.documentation_id } }"
+            v-else
+            :to="{ name: 'article-editor', params: { id: item.article_id } }"
             class="font-bold text-(--text-accent) hover:underline"
           >
-            {{ siteTitle ?? `#${item.documentation_id}` }}
+            {{ siteTitle ?? `#${item.article_id}` }}
           </router-link>
           <template v-if="item.published !== null"
             > · {{ item.published ? '已發布' : '草稿' }}</template

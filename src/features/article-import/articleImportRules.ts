@@ -105,7 +105,7 @@ export function allowedActions(status: SourceStatus): ImportAction[] {
 export interface RowChoice {
   action: ImportAction | 'none'
   /** link 要連到的站上文章。 */
-  documentationId: number | null
+  articleId: number | null
   /** conflict 的 update 要明確確認覆蓋站上的修改。 */
   overwrite: boolean
   /** 後端說判斷不出來源版本的新舊之後，使用者確認仍要用這一版更新。重新讀清單就清掉。 */
@@ -122,10 +122,10 @@ export function rowId(item: SourceItem): string {
 }
 
 export function defaultChoice(item: SourceItem): RowChoice {
-  // 標題相同的文章已經在 documentation_id 裡：連結時預先選它，但動作本身仍是「不處理」，由人決定
+  // 標題相同的文章已經在 article_id 裡：連結時預先選它，但動作本身仍是「不處理」，由人決定
   return {
     action: 'none',
-    documentationId: item.status === 'possible_match' ? item.documentation_id : null,
+    articleId: item.status === 'possible_match' ? item.article_id : null,
     overwrite: false,
     confirmUnverified: false,
   }
@@ -139,7 +139,7 @@ export function overwritesPublished(item: SourceItem, choice: RowChoice): boolea
 export type SelectionProblem =
   | { kind: 'too_many'; max: number }
   | { kind: 'missing_target'; path: string }
-  | { kind: 'duplicate_target'; documentationId: number }
+  | { kind: 'duplicate_target'; articleId: number }
   | { kind: 'overwrite_unconfirmed'; path: string }
   /** 清單沒給站上版本（site_version），沒辦法確認要覆蓋的是哪一版站上內容。 */
   | { kind: 'site_version_missing'; path: string }
@@ -195,12 +195,12 @@ export function selectionProblems(
   const duplicated = new Set<number>()
   for (const { item, choice } of rows) {
     if (choice.action === 'link') {
-      if (choice.documentationId === null) {
+      if (choice.articleId === null) {
         problems.push({ kind: 'missing_target', path: item.path })
-      } else if (targets.has(choice.documentationId)) {
-        duplicated.add(choice.documentationId)
+      } else if (targets.has(choice.articleId)) {
+        duplicated.add(choice.articleId)
       } else {
-        targets.add(choice.documentationId)
+        targets.add(choice.articleId)
       }
     }
     if (item.status === 'conflict' && choice.action === 'update' && !choice.overwrite) {
@@ -212,7 +212,7 @@ export function selectionProblems(
       problems.push({ kind: 'unverified_unconfirmed', path: item.path })
     }
   }
-  for (const documentationId of duplicated) problems.push({ kind: 'duplicate_target', documentationId })
+  for (const articleId of duplicated) problems.push({ kind: 'duplicate_target', articleId })
 
   return problems
 }
@@ -227,7 +227,7 @@ export function selectedCount(listing: SourceListing, choices: Record<string, Ro
 }
 
 /**
- * 把選擇組成請求。欄位只帶後端需要的：documentation_id 只給 link，overwrite_site_edits 與
+ * 把選擇組成請求。欄位只帶後端需要的：article_id 只給 link，overwrite_site_edits 與
  * expected_site_version 只給 conflict 的 update。
  * confirm_unverified_base 只給後端說判斷不出新舊（unverified）、而且使用者已確認的 update，值就是後端給的 commit_sha。
  * 清單沒給 site_version 時不送覆蓋（selectionProblems 已經先擋下；這裡是第二道）：寧可讓後端因為
@@ -244,7 +244,7 @@ export function buildImportRequest(
       expected_blob_sha: item.blob_sha!,
       action: choice.action as ImportAction,
     }
-    if (choice.action === 'link') request.documentation_id = choice.documentationId!
+    if (choice.action === 'link') request.article_id = choice.articleId!
     if (willOverwrite(item, choice) && hasSiteVersion(item)) {
       request.overwrite_site_edits = true
       request.expected_site_version = item.site_version
@@ -266,10 +266,10 @@ export function buildImportRequest(
 export function linkableArticleIds(listing: SourceListing, articleIds: number[]): number[] {
   const taken = new Set<number>()
   for (const item of listing.items) {
-    if (item.documentation_id === null) continue
+    if (item.article_id === null) continue
     // possible_match 的對應文章還沒有來源，正是要連結的對象
     if (item.status === 'possible_match' || item.status === 'removed') continue
-    taken.add(item.documentation_id)
+    taken.add(item.article_id)
   }
   return articleIds.filter((id) => !taken.has(id))
 }
@@ -494,7 +494,7 @@ export function describeImportError(e: unknown, context: ImportErrorContext): Im
 /** 核對上一批結果不明的匯入：新清單看起來怎麼樣。 */
 export type ReconcileOutcome =
   /** 整批都已經寫入：新清單上每一項都是「沒有變動」、內容就是送出的那一版。 */
-  | { kind: 'applied'; items: { key: string; documentationId: number; title: string }[] }
+  | { kind: 'applied'; items: { key: string; articleId: number | null; title: string }[] }
   /** 整批都沒寫入：每一項都還是原本可以做那個動作的狀態、內容也沒變。 */
   | { kind: 'not_applied' }
   /** 其餘（有的像寫了有的沒有、來源又有新版本、別處同時匯入…）：看不出來。 */
@@ -507,7 +507,7 @@ export type ReconcileOutcome =
  */
 export function reconcileImport(request: ImportRequest, listing: SourceListing): ReconcileOutcome {
   if (request.items.length === 0) return { kind: 'unknown' }
-  const applied: { key: string; documentationId: number; title: string }[] = []
+  const applied: { key: string; articleId: number | null; title: string }[] = []
   let notApplied = 0
   for (const sent of request.items) {
     // 內容（blob）不是送出的那一版，就沒辦法用狀態判斷
@@ -516,10 +516,10 @@ export function reconcileImport(request: ImportRequest, listing: SourceListing):
     const item = matches[0]!
     if (
       item.status === 'unchanged' &&
-      item.documentation_id !== null &&
-      (sent.action !== 'link' || item.documentation_id === sent.documentation_id)
+      (item.article_id ?? item.documentation_id) !== null &&
+      (sent.action !== 'link' || item.article_id === sent.article_id)
     ) {
-      applied.push({ key: sent.key, documentationId: item.documentation_id, title: item.title ?? sent.key })
+      applied.push({ key: sent.key, articleId: item.article_id, title: item.title ?? sent.key })
     } else if (allowedActions(item.status).includes(sent.action)) {
       notApplied++
     } else {
@@ -542,7 +542,7 @@ export function describeProblem(
     case 'missing_target':
       return `「${titleOf(problem.path)}」還沒選要連結的文章。`
     case 'duplicate_target':
-      return `文章 #${problem.documentationId} 被選了不只一次，一篇文章只能連結一個來源檔案。`
+      return `文章 #${problem.articleId} 被選了不只一次，一篇文章只能連結一個來源檔案。`
     case 'overwrite_unconfirmed':
       return `「${titleOf(problem.path)}」要覆蓋站上的修改，請先勾選確認。`
     case 'site_version_missing':

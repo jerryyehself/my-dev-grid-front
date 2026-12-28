@@ -60,7 +60,7 @@ const STATUSES: SourceStatus[] = [
 
 const choice = (over: Partial<RowChoice>): RowChoice => ({
   action: 'none',
-  documentationId: null,
+  articleId: null,
   overwrite: false,
   confirmUnverified: false,
   ...over,
@@ -79,11 +79,11 @@ describe('rowId', () => {
       [RENAMED_OLD_ITEM, RENAMED_NEW_ITEM],
     ]) {
       const request = buildImportRequest(listingOf(items), {
-        [rowId(RENAMED_NEW_ITEM)]: choice({ action: 'link', documentationId: 21 }),
+        [rowId(RENAMED_NEW_ITEM)]: choice({ action: 'link', articleId: 21 }),
         [rowId(RENAMED_OLD_ITEM)]: choice({ action: 'none' }),
       })
       expect(request.items).toEqual([
-        { key: 'renamed-new', expected_blob_sha: RENAMED_NEW_ITEM.blob_sha, action: 'link', documentation_id: 21 },
+        { key: 'renamed-new', expected_blob_sha: RENAMED_NEW_ITEM.blob_sha, action: 'link', article_id: 21 },
       ])
     }
   })
@@ -116,9 +116,9 @@ describe('allowedActions', () => {
 
 describe('defaultChoice', () => {
   it('它應該預設不處理，並替 possible_match 預先選好標題相同的文章', () => {
-    expect(defaultChoice(NEW_ITEM)).toEqual({ action: 'none', documentationId: null, overwrite: false, confirmUnverified: false })
-    expect(defaultChoice(MATCH_ITEM)).toEqual({ action: 'none', documentationId: 21, overwrite: false, confirmUnverified: false })
-    expect(defaultChoice(CHANGED_ITEM).documentationId).toBeNull()
+    expect(defaultChoice(NEW_ITEM)).toEqual({ action: 'none', articleId: null, overwrite: false, confirmUnverified: false })
+    expect(defaultChoice(MATCH_ITEM)).toEqual({ action: 'none', articleId: 21, overwrite: false, confirmUnverified: false })
+    expect(defaultChoice(CHANGED_ITEM).articleId).toBeNull()
   })
 })
 
@@ -129,7 +129,7 @@ describe('buildImportRequest', () => {
     const request = buildImportRequest(listing, {
       [rowId(NEW_ITEM)]: choice({ action: 'create' }),
       [rowId(CHANGED_ITEM)]: choice({ action: 'update' }),
-      [rowId(MATCH_ITEM)]: choice({ action: 'link', documentationId: 21 }),
+      [rowId(MATCH_ITEM)]: choice({ action: 'link', articleId: 21 }),
       [rowId(CONFLICT_ITEM)]: choice({ action: 'update', overwrite: true }),
     })
 
@@ -145,20 +145,20 @@ describe('buildImportRequest', () => {
           overwrite_site_edits: true,
           expected_site_version: SITE_VERSION,
         },
-        { key: 'match-note', expected_blob_sha: MATCH_ITEM.blob_sha, action: 'link', documentation_id: 21 },
+        { key: 'match-note', expected_blob_sha: MATCH_ITEM.blob_sha, action: 'link', article_id: 21 },
       ],
     })
   })
 
-  it('它應該不替 changed 的更新帶 overwrite_site_edits，也不替 create 帶 documentation_id', () => {
+  it('它應該不替 changed 的更新帶 overwrite_site_edits，也不替 create 帶 article_id', () => {
     const request = buildImportRequest(listing, {
       [rowId(CHANGED_ITEM)]: choice({ action: 'update', overwrite: true }),
-      [rowId(NEW_ITEM)]: choice({ action: 'create', documentationId: 99 }),
+      [rowId(NEW_ITEM)]: choice({ action: 'create', articleId: 99 }),
     })
     for (const item of request.items) {
       expect(item).not.toHaveProperty('overwrite_site_edits')
       expect(item).not.toHaveProperty('expected_site_version')
-      expect(item).not.toHaveProperty('documentation_id')
+      expect(item).not.toHaveProperty('article_id')
     }
   })
 
@@ -252,10 +252,10 @@ describe('selectionProblems', () => {
 
   it('它應該擋下兩列連到同一篇文章', () => {
     const problems = selectionProblems(listing, {
-      [rowId(NEW_ITEM)]: choice({ action: 'link', documentationId: 5 }),
-      [rowId(WARNING_ITEM)]: choice({ action: 'link', documentationId: 5 }),
+      [rowId(NEW_ITEM)]: choice({ action: 'link', articleId: 5 }),
+      [rowId(WARNING_ITEM)]: choice({ action: 'link', articleId: 5 }),
     })
-    expect(problems).toEqual([{ kind: 'duplicate_target', documentationId: 5 }])
+    expect(problems).toEqual([{ kind: 'duplicate_target', articleId: 5 }])
   })
 
   it('它應該擋下超過 50 篇', () => {
@@ -277,7 +277,7 @@ describe('selectionProblems', () => {
     const titleOf = (path: string) => `T:${path}`
     expect(describeProblem({ kind: 'too_many', max: 50 }, titleOf)).toContain('50')
     expect(describeProblem({ kind: 'missing_target', path: 'p' }, titleOf)).toContain('T:p')
-    expect(describeProblem({ kind: 'duplicate_target', documentationId: 5 }, titleOf)).toContain('#5')
+    expect(describeProblem({ kind: 'duplicate_target', articleId: 5 }, titleOf)).toContain('#5')
     expect(describeProblem({ kind: 'overwrite_unconfirmed', path: 'p' }, titleOf)).toContain('覆蓋')
     expect(describeProblem({ kind: 'site_version_missing', path: 'p' }, titleOf)).toContain('T:p')
   })
@@ -387,7 +387,7 @@ describe('describeImportError（列清單）', () => {
           errors: {
             'items.0.expected_site_version': [SITE_MESSAGE],
             'items.3.expected_site_version': [SITE_MESSAGE],
-            'items.1.documentation_id': ['這篇文章已經連結到其他來源檔案。'],
+            'items.1.article_id': ['這篇文章已經連結到其他來源檔案。'],
           },
         }),
       )
@@ -415,7 +415,7 @@ describe('describeImportError（列清單）', () => {
 
   it('它應該把 422 的欄位訊息串起來', () => {
     const error = inList(
-      new ApiValidationError({ 'items.0.documentation_id': '要連結的文章不存在或已刪除。' }),
+      new ApiValidationError({ 'items.0.article_id': '要連結的文章不存在或已刪除。' }),
     )
     expect(error).toEqual({
       kind: 'validation',
@@ -472,7 +472,7 @@ describe('buildImportRequest 的 confirm_unverified_base', () => {
       {
         [rowId(CHANGED_ITEM)]: choice({ action: 'update', confirmUnverified: false }),
         [rowId(CONFLICT_ITEM)]: choice({ action: 'update', overwrite: true, confirmUnverified: true }),
-        [rowId(MATCH_ITEM)]: choice({ action: 'link', documentationId: 21, confirmUnverified: true }),
+        [rowId(MATCH_ITEM)]: choice({ action: 'link', articleId: 21, confirmUnverified: true }),
       },
       { [rowId(CHANGED_ITEM)]: SHA_A, [rowId(MATCH_ITEM)]: SHA_A },
     )
@@ -491,7 +491,7 @@ describe('selectedRowIds', () => {
   it('它應該跟 buildImportRequest 的 items 同一個順序（後端用項目索引指出是哪一項）', () => {
     const listing = listingOf(ALL_ITEMS)
     const choices = {
-      [rowId(MATCH_ITEM)]: choice({ action: 'link', documentationId: 21 }),
+      [rowId(MATCH_ITEM)]: choice({ action: 'link', articleId: 21 }),
       [rowId(NEW_ITEM)]: choice({ action: 'create' }),
       [rowId(CHANGED_ITEM)]: choice({ action: 'update' }),
       [rowId(UNCHANGED_ITEM)]: choice({ action: 'update' }), // 丟掉的列不佔索引
@@ -660,7 +660,7 @@ describe('describeImportError（匯入）', () => {
           body({
             errors: {
               'items.1.confirm_unverified_base': [CONFIRM_MESSAGE],
-              'items.0.documentation_id': ['這篇文章已經連結到其他來源檔案。'],
+              'items.0.article_id': ['這篇文章已經連結到其他來源檔案。'],
               'items.2.expected_site_version': ['站上又改過。'],
             },
           }),
@@ -682,7 +682,7 @@ describe('describeImportError（匯入）', () => {
             errors: {
               'items.1.confirm_unverified_base': [CONFIRM_MESSAGE],
               'items.1.expected_site_version': ['站上又改過。'],
-              'items.0.documentation_id': ['這篇文章已經連結到其他來源檔案。'],
+              'items.0.article_id': ['這篇文章已經連結到其他來源檔案。'],
             },
           }),
         ),
@@ -755,7 +755,7 @@ describe('reconcileImport', () => {
     key: MATCH_ITEM.key!,
     expected_blob_sha: MATCH_ITEM.blob_sha!,
     action: 'link' as const,
-    documentation_id: 21,
+    article_id: 21,
   }
   /** 把某一列換成別的狀態。 */
   const as = (item: SourceItem, over: Partial<SourceItem>): SourceItem => ({ ...item, ...over })
@@ -764,7 +764,7 @@ describe('reconcileImport', () => {
     const outcome = reconcileImport(
       request(created, updated, linked),
       listingOf([
-        as(NEW_ITEM, { status: 'unchanged', documentation_id: 40, published: false }),
+        as(NEW_ITEM, { status: 'unchanged', documentation_id: 40, article_id: 40, published: false }),
         as(CHANGED_ITEM, { status: 'unchanged' }),
         as(MATCH_ITEM, { status: 'unchanged' }),
       ]),
@@ -772,9 +772,9 @@ describe('reconcileImport', () => {
     expect(outcome).toEqual({
       kind: 'applied',
       items: [
-        { key: 'new-note', documentationId: 40, title: '新的筆記' },
-        { key: 'changed-note', documentationId: 12, title: '有更新的筆記' },
-        { key: 'match-note', documentationId: 21, title: '標題相同的筆記' },
+        { key: 'new-note', articleId: 40, title: '新的筆記' },
+        { key: 'changed-note', articleId: 12, title: '有更新的筆記' },
+        { key: 'match-note', articleId: 21, title: '標題相同的筆記' },
       ],
     })
   })
@@ -792,7 +792,7 @@ describe('reconcileImport', () => {
     expect(
       reconcileImport(
         request(created, updated),
-        listingOf([as(NEW_ITEM, { status: 'unchanged', documentation_id: 40 }), CHANGED_ITEM]),
+        listingOf([as(NEW_ITEM, { status: 'unchanged', documentation_id: 40, article_id: 40 }), CHANGED_ITEM]),
       ),
     ).toEqual({ kind: 'unknown' })
   })
@@ -800,11 +800,11 @@ describe('reconcileImport', () => {
   it.each([
     { label: '來源又有新版本（blob 變了）', items: [as(NEW_ITEM, { blob_sha: sha('f') })] },
     { label: '清單上找不到這一項', items: [] },
-    { label: '站上已刪除', items: [as(NEW_ITEM, { status: 'site_deleted', documentation_id: 40 })] },
+    { label: '站上已刪除', items: [as(NEW_ITEM, { status: 'site_deleted', documentation_id: 40, article_id: 40 })] },
     { label: '變成無法匯入', items: [as(NEW_ITEM, { status: 'invalid' })] },
     { label: '變成來源已移除', items: [as(NEW_ITEM, { status: 'removed', blob_sha: null })] },
     { label: '同一個 key 同一版出現兩列', items: [NEW_ITEM, NEW_ITEM] },
-    { label: '沒有變動、但沒有對應的文章', items: [as(NEW_ITEM, { status: 'unchanged', documentation_id: null })] },
+    { label: '沒有變動、但沒有對應的文章', items: [as(NEW_ITEM, { status: 'unchanged', documentation_id: null, article_id: null })] },
     // create 不能在 changed 的狀態下做：就算內容一樣也不算「沒寫入」
     { label: '狀態不允許送出的動作', items: [as(NEW_ITEM, { status: 'changed' })] },
   ])('它應該在 $label 時說看不出來', ({ items }) => {
@@ -812,7 +812,7 @@ describe('reconcileImport', () => {
   })
 
   it('它應該在 link 的對應文章跟送出的不同時說看不出來', () => {
-    const other = as(MATCH_ITEM, { status: 'unchanged', documentation_id: 99 })
+    const other = as(MATCH_ITEM, { status: 'unchanged', documentation_id: 99, article_id: 99 })
     expect(reconcileImport(request(linked), listingOf([other]))).toEqual({ kind: 'unknown' })
   })
 
@@ -824,7 +824,7 @@ describe('reconcileImport', () => {
     expect(
       reconcileImport(
         request(created, updated),
-        listingOf([as(NEW_ITEM, { status: 'unchanged', documentation_id: 40 }), as(CHANGED_ITEM, { blob_sha: sha('f') })]),
+        listingOf([as(NEW_ITEM, { status: 'unchanged', documentation_id: 40, article_id: 40 }), as(CHANGED_ITEM, { blob_sha: sha('f') })]),
       ),
     ).toEqual({ kind: 'unknown' })
   })
@@ -856,5 +856,34 @@ describe('describeParagraphCounts', () => {
 
   it('它應該在四個數量都是 0 時回 null（只有 about_* 變動的文章）', () => {
     expect(describeParagraphCounts(ABOUT_ONLY_PARAGRAPHS)).toBeNull()
+  })
+})
+
+describe('換過編號的文章', () => {
+  // documentation_id 是舊的那一列，article_id 才是文章目前的編號
+  const moved = (item: SourceItem): SourceItem => ({ ...item, article_id: item.documentation_id! + 11 })
+
+  it('它應該用目前的編號預選、送出與排除已經連結的文章', () => {
+    const match = moved(MATCH_ITEM)
+    expect(defaultChoice(match).articleId).toBe(32)
+    const request = buildImportRequest(listingOf([match]), {
+      [rowId(match)]: { ...defaultChoice(match), action: 'link' },
+    })
+    expect(request.items[0]).toMatchObject({ action: 'link', article_id: 32 })
+    expect(request.items[0]).not.toHaveProperty('documentation_id')
+    expect(linkableArticleIds(listingOf([moved(CHANGED_ITEM), match]), [12, 23, 32])).toEqual([12, 32])
+  })
+
+  it('它應該在標題相同的不是文章時不預選，要人自己選', () => {
+    expect(defaultChoice({ ...MATCH_ITEM, article_id: null }).articleId).toBeNull()
+  })
+
+  it('它應該在核對上一批時回報目前的編號', () => {
+    const item: SourceItem = { ...moved(MATCH_ITEM), status: 'unchanged' }
+    const sent = { key: item.key!, expected_blob_sha: item.blob_sha!, action: 'link' as const, article_id: 32 }
+    expect(reconcileImport({ commit_sha: COMMIT, items: [sent] }, listingOf([item]))).toEqual({
+      kind: 'applied',
+      items: [{ key: item.key, articleId: 32, title: item.title }],
+    })
   })
 })

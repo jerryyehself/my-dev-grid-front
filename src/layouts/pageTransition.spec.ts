@@ -37,6 +37,9 @@ describe('pageTransition：每個路由都有決定（新增路由時一定要�
     'ontology-relation-new',
     'ontology-relation',
     'ontology-relation-edit',
+    'technique-list',
+    'technique-detail',
+    'technique-merge',
     'not-found',
   ])
 

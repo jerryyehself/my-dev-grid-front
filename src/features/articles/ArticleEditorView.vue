@@ -5,8 +5,8 @@
 // summary/intro（D-57）：不開獨立欄位，也不開獨立輸入框——內容本來就該寫在
 // Body 的 Markdown 裡，用格式帶（例如第一段當作 intro），不是另外存一份。
 //
-// 純標籤/文章對文章關聯這兩項，後端 documentations 資料表
-// 完全沒有對應欄位（entity_relations 表存在，但 DocumentationController
+// 純標籤/文章對文章關聯這兩項，後端
+// 完全沒有對應欄位（entity_relations 表存在，但寫入端點
 // 沒有 sync 邏輯，文章對文章連結目前寫不進去）——刻意留在本地狀態、不送進
 // payload，不假裝存得住，理由跟做法見下面「存檔」那段與畫面上的說明文字。
 //
@@ -33,6 +33,7 @@ import BaseTextarea from '@/components/BaseTextarea.vue'
 import GraphLinkPicker from './GraphLinkPicker.vue'
 import { describeFieldError, isFieldErrorShownInPlace } from './fieldErrorMessage'
 import { insertFootnote } from './insertFootnote'
+import { useArticleIdRedirect } from './useArticleIdRedirect'
 import MarkdownBody from '@/components/markdown/MarkdownBody.vue'
 import { ApiValidationError } from '@/api/client'
 import { createArticle, fetchArticle, updateArticle, type ArticleRelationDto } from '@/api/articles'
@@ -70,6 +71,9 @@ const editingId = computed(() => {
   return typeof id === 'string' ? Number(id) : null
 })
 const isEditing = computed(() => editingId.value !== null)
+const replaceArticleId = useArticleIdRedirect('article-editor')
+/** 已經載入的這一篇目前的編號，存檔只認這個。新增文章、還沒載入時是 null */
+let loadedId: number | null = null
 
 // --- 可編輯的本地狀態 -------------------------------------------------------
 const title = ref('')
@@ -101,6 +105,8 @@ const fieldErrors = ref<Record<string, string>>({})
 const linkErrors = ref(new Map<DraftLink, string>())
 
 let allRelations: RelationDto[] = []
+/** 只有最後一次發出的載入可以寫畫面，晚回來的舊內容不能蓋掉現在這篇 */
+let latestLoad = 0
 
 function toDraftLink(
   family: 'technique' | 'implementation',
@@ -120,11 +126,19 @@ async function load() {
   loadError.value = false
   ready.value = false
   linkErrors.value.clear()
+  const thisLoad = ++latestLoad
+  const requestedId = editingId.value
+  loadedId = null
   try {
     allRelations = await fetchRelations()
+    if (thisLoad !== latestLoad) return
 
-    if (isEditing.value) {
-      const a = await fetchArticle(editingId.value!)
+    if (requestedId !== null) {
+      const a = await fetchArticle(requestedId)
+      if (thisLoad !== latestLoad) return
+      loadedId = a.id
+      await replaceArticleId(requestedId, a.id)
+      if (thisLoad !== latestLoad) return
       title.value = a.title
       body.value = a.body ?? ''
       published.value = a.status === 1
@@ -132,7 +146,9 @@ async function load() {
       // scope 為 null 但 type 有值,是分類被刪掉了,不是新文章:不退回預設的 post,
       // 否則存檔會悄悄把文章改掛到 post。改成未選並提示,要使用者自己重選。
       scopeDeleted.value = a.scope === null && a.type !== null
-      scopeCall.value = scopeDeleted.value ? null : (a.scope?.full_call_number ?? '0030')
+      // 搬過的文章分類是作品（20xx），不在這頁的選單裡；存檔時文章一律掛在 post，所以照 post 選。
+      const call = a.scope?.full_call_number ?? '0030'
+      scopeCall.value = scopeDeleted.value ? null : call.startsWith('00') ? call : '0030'
       links.value = [
         ...a.techniques.map((t) => toDraftLink('technique', t)),
         ...a.implementations.map((t) => toDraftLink('implementation', t)),
@@ -152,11 +168,18 @@ async function load() {
     dirty.value = false
     ready.value = true
   } catch {
-    loadError.value = true
+    if (thisLoad === latestLoad) loadError.value = true
   }
 }
 
-watch(() => route.fullPath, load, { immediate: true })
+watch(
+  () => route.fullPath,
+  () => {
+    // 還是同一篇（從舊編號換過來、只改了 #段落）：不重抓，不然會蓋掉還沒存的內容
+    if (loadedId === null || editingId.value !== loadedId) load()
+  },
+  { immediate: true },
+)
 
 // BaseSegmented 的值是字串，published 是布林，這裡轉一層；切換狀態也算「有改動」，跟原本一樣呼叫 touch()
 const PUBLISH_STATES = [
@@ -176,16 +199,15 @@ function touch() {
 }
 
 // --- 分類號 ----------------------------------------------------------------
-// 0000 族的子分類從後端撈,不在前端寫死:後端之後多一個子分類,這裡要跟著出現。
+// 只列 post（0030）：文章的寫入端點只收這一種,列其他文件分類的話選了會存不進去。
+// id 從後端撈,不同環境的 id 不保證一樣。
 const docScopes = ref<ScopeDto[]>([])
 const subjectScopeId = computed(() => docScopes.value.find((s) => s.full_call_number === scopeCall.value)?.id)
 const scopeError = ref(false)
 const scopesLoaded = ref(false)
 fetchScopes()
   .then((all) => {
-    docScopes.value = all.filter(
-      (s) => s.full_call_number.startsWith('00') && s.full_call_number !== '0000',
-    )
+    docScopes.value = all.filter((s) => s.full_call_number === '0030')
     scopesLoaded.value = true
   })
   .catch(() => (scopeError.value = true))
@@ -414,7 +436,7 @@ async function saveWithStatus(statusPublished: boolean) {
 
   try {
     const res = isEditing.value
-      ? await updateArticle(editingId.value!, {
+      ? await updateArticle(loadedId!, {
           type,
           title: title.value.trim(),
           body: body.value,
@@ -694,7 +716,7 @@ const publish = () => saveWithStatus(true)
           </div>
 
           <BaseHint class="block leading-5 border-t border-(--border-shelf) pt-2.5">
-            自己寫的文章是 post；sourcesite 留給外部官方文件
+            自己寫的文章是 post
           </BaseHint>
         </BaseCard>
 

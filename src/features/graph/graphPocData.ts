@@ -87,8 +87,6 @@ export interface GraphPocLinkSelection {
 }
 export type GraphPocSelection = GraphPocNodeSelection | GraphPocLinkSelection
 
-const nodeTypeOf = (nodeId: string): string => nodeId.split('-')[0] ?? ''
-
 function toGraphPocNodes(nodes: GraphNodeDto[], edges: GraphEdgeDto[]): GraphPocNode[] {
   const degree = new Map<string, number>()
   for (const e of edges) {
@@ -109,11 +107,12 @@ function toGraphPocNodes(nodes: GraphNodeDto[], edges: GraphEdgeDto[]): GraphPoc
   }))
 }
 
-function toGraphPocLinks(edges: GraphEdgeDto[]): GraphPocLink[] {
+function toGraphPocLinks(nodes: GraphNodeDto[], edges: GraphEdgeDto[]): GraphPocLink[] {
+  const typeOf = new Map(nodes.map((n) => [n.id, n.type]))
   return edges.map((e) => ({
     source: e.source,
     target: e.target,
-    kind: nodeTypeOf(e.source) === nodeTypeOf(e.target) ? 'inspiration' : 'related',
+    kind: typeOf.get(e.source) === typeOf.get(e.target) ? 'inspiration' : 'related',
     predicate: e.predicate,
     label: e.label,
   }))
@@ -130,7 +129,7 @@ export async function fetchGraphPocData(): Promise<{ nodes: GraphPocNode[]; link
 
   return {
     nodes: toGraphPocNodes(dto.nodes, dto.edges),
-    links: toGraphPocLinks(dto.edges),
+    links: toGraphPocLinks(dto.nodes, dto.edges),
     loadError,
   }
 }

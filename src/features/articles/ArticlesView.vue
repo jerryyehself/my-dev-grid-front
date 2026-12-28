@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 文章清單。D-56 落地後第一次真的接上 /api/documentations——之前這裡讀的是
+// 文章清單。D-56 落地後第一次真的接上後端——之前這裡讀的是
 // src/data/articles.ts 的假資料，跟後台編輯器（已經真的能存）完全斷開：
 // 編輯器新增的文章，訪客在這裡從來看不到。
 //
@@ -46,7 +46,7 @@ async function load() {
     // 見 api/articles.ts 的說明——跟 Home 頁專案/知識網路小工具同一套 fallback 慣例。
     const { articles: all, loadError: error } = await fetchArticlesOrDemo()
     fallbackError.value = error
-    // 後端 index() 依 title 排序（DocumentationController），不是日期——
+    // 後端 index() 依 title 排序（ArticleController），不是日期——
     // 時間軸要照日期分組，這裡一定要自己重排，不能假設 API 順序就是時間序。
     articles.value = sortArticlesByDateDesc(all.filter((a) => a.status === 1))
     ready.value = true

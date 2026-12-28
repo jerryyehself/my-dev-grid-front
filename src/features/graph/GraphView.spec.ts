@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { unifyArticleNodes, type GraphDto } from '@/api/graph'
 import GraphView from './GraphView.vue'
 
 const mockFetch = vi.hoisted(() => ({
@@ -240,5 +241,93 @@ describe('GraphView 的 ?focus=<節點 id>（2D）', () => {
 
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
     expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest' }))
+  })
+})
+
+describe('GraphView 遇到搬到 implementations 的文章（2D）', () => {
+  const node = (id: string, subtype: string | null, label: string, active = true) => ({
+    id,
+    type: id.split('-')[0],
+    label,
+    created_at: null,
+    subtype,
+    url: null,
+    active,
+  })
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+    // 登入時的資料：25 是已發布的文章、32 是草稿，14 是跟文章舊編號撞號的專案
+    mockFetch.dto = unifyArticleNodes({
+      nodes: [
+        node('technique-47', 'language', 'PHP'),
+        node('implementation-14', null, '專案'),
+        node('implementation-25', 'work', '文章'),
+        node('implementation-32', 'work', '草稿', false),
+      ],
+      edges: ['implementation-25', 'implementation-32'].map((id) => ({
+        source: 'technique-47',
+        target: id,
+        predicate: 'techniqueDiscussedBy',
+        label: null,
+        relation_id: 1,
+      })),
+    } as GraphDto)
+  })
+  afterEach(() => {
+    mockFetch.dto = { nodes: [], edges: [] }
+    // @ts-expect-error jsdom 本來沒有這個方法，測完還原
+    delete Element.prototype.scrollIntoView
+  })
+  const canvasOf = (wrapper: Awaited<ReturnType<typeof mountView>>) =>
+    wrapper.findComponent({ name: 'KnowledgeGraphCanvas' })
+
+  it('它應該藏起草稿文章與連到它的邊', async () => {
+    const data = canvasOf(await mountView(null)).props('data') as GraphDto
+
+    expect(data.nodes.map((n) => n.id)).toEqual(['implementation-25', 'technique-47', 'implementation-14'])
+    expect(data.edges).toHaveLength(1)
+  })
+
+  it.each(['documentation-14', 'implementation-25'])('它應該讓 ?focus=%s 選取同一篇文章', async (focus) => {
+    const wrapper = await mountView(null, `?focus=${focus}`)
+
+    expect(canvasOf(wrapper).props('focusNodeId')).toBe('implementation-25')
+    expect(wrapper.findComponent({ name: 'GraphDetailCard' }).props('selected')).toMatchObject({
+      id: 'implementation-25',
+      domainType: 'documentation',
+      subtype: 'post',
+    })
+  })
+
+  it.each(['documentation-21', 'implementation-32'])('它應該在 ?focus=%s 指到草稿時不選取', async (focus) => {
+    expect(canvasOf(await mountView(null, `?focus=${focus}`)).props('focusNodeId')).toBeNull()
+  })
+
+  it('它應該讓用舊 id 套用過的 focus 在切到 3D 再切回來時不再套用', async () => {
+    const wrapper = await mountView(null, '?focus=documentation-14')
+    for (const label of ['3D', '2D']) {
+      await wrapper.findAll('button').find((b) => b.text() === label)!.trigger('click')
+      await flushPromises()
+    }
+    expect(canvasOf(wrapper).props('focusNodeId')).toBeNull()
+  })
+
+  it('它應該把路徑結果裡的文章（含草稿）標成文件類，專案不變', async () => {
+    const wrapper = await mountView(null)
+    wrapper.findComponent({ name: 'GraphPathSearch' }).vm.$emit('result', {
+      found: true,
+      nodes: ['implementation-14', 'implementation-25', 'implementation-32'].map((id) => ({
+        id,
+        type: 'implementation',
+        label: id,
+      })),
+      edges: [],
+    })
+    await flushPromises()
+
+    const types = (path: { nodes: { type: string }[] }) => path.nodes.map((n) => n.type)
+    const expected = ['implementation', 'documentation', 'documentation']
+    expect(types(wrapper.findComponent({ name: 'GraphPathDiagram' }).props('path'))).toEqual(expected)
+    expect(types(canvasOf(wrapper).props('highlightPath'))).toEqual(expected)
   })
 })

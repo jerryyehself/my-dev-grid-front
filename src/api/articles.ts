@@ -1,14 +1,16 @@
-// 文章（D-40：一篇文章就是一筆 Documentation）的讀寫。D-56（登入）落地後
-// 這裡才第一次真的接上後端——在那之前 ArticlesView／ArticleDetailView／
+// 文章的讀寫，一律走 /articles。文章存在 documentations 還是 implementations 由後端分辨，兩種的欄位一樣；
+// 這支端點回的就是文章，前端不用（也不要）看 type 或 scope 判斷是不是文章：搬過的文章分類是作品（work）。
+// 讀取收新舊兩種編號，回的 id 是目前的編號；寫入只收目前的編號。
+//
+// D-56（登入）落地後這裡才第一次真的接上後端——在那之前 ArticlesView／ArticleDetailView／
 // ArticleEditorView／ArticleManageView 全部讀 src/data/articles.ts 的假資料，
 // 寫入按鈕也全部寫死停用。
 //
 // summary／intro／margins（邊註）／純標籤／文章對文章關聯這五項編輯頁欄位，
-// 後端 documentations 資料表完全沒有對應欄位（entity_relations 表雖然存在，
-// 但 DocumentationController 沒有 sync 邏輯，文章對文章連結目前寫不進去），
+// 後端完全沒有對應欄位（entity_relations 表雖然存在，
+// 但寫入端點沒有 sync 邏輯，文章對文章連結目前寫不進去），
 // 這裡刻意不假裝能存——只回傳／只接受後端真的有的欄位。
 import { ApiHttpError, apiDelete, apiGet, apiPost, apiPut, describeLoadError } from './client'
-import { fetchScopes } from './ontology'
 import { techniqueLabel } from './techniqueLabel'
 
 interface ListEnvelope<T> {
@@ -43,6 +45,7 @@ export function withTechniqueLabels(raw: RawArticleDto): ArticleDto {
 }
 
 export interface ArticleDto {
+  /** 目前的編號。用另一個編號查到的，會跟查的不同 */
   id: number
   type: number
   title: string
@@ -57,7 +60,7 @@ export interface ArticleDto {
 }
 
 export interface ArticleWritePayload {
-  /** 文章所屬的 Documentation 子分類（scope id），例如 post（0030）。 */
+  /** post（0030）的 scope id。後端只收這一種，搬過的文章也一樣 */
   type: number
   title: string
   body: string
@@ -71,44 +74,14 @@ interface ArticleWriteResponse {
   message: string
 }
 
-let postScopeId: number | null = null
-
-/**
- * 文章清單頁只列 post（0030），不是全部 Documentation——sourcesite（0010，
- * 外部官方文件）跟其他子分類不是「文章」。查一次快取起來，不寫死數字：
- * 種子資料在不同環境的 id 不保證一樣，靠 full_call_number 找才可靠。
- */
-async function postScopeIdOnce(): Promise<number> {
-  if (postScopeId !== null) return postScopeId
-  const scopes = await fetchScopes()
-  const post = scopes.find((s) => s.full_call_number === '0030')
-  if (!post) throw new Error('找不到 post（0030）分類，文章沒有地方掛')
-  postScopeId = post.id
-  return postScopeId
-}
-
 export async function fetchArticles(): Promise<ArticleDto[]> {
-  const [scopeId, res] = await Promise.all([
-    postScopeIdOnce(),
-    apiGet<ListEnvelope<RawArticleDto>>('/documentations'),
-  ])
-  return res.data.filter((d) => d.type === scopeId).map(withTechniqueLabels)
+  const res = await apiGet<ListEnvelope<RawArticleDto>>('/articles')
+  return res.data.map(withTechniqueLabels)
 }
 
+/** 新舊編號都查得到同一篇；不是文章的編號（官方文件、專案）後端回 404。 */
 export async function fetchArticle(id: number): Promise<ArticleDto> {
-  return withTechniqueLabels(await apiGet<RawArticleDto>(`/documentations/${id}`))
-}
-
-/**
- * 訪客文章頁用：只有 post（0030）算文章。/documentations/:id 對所有 Documentation 都回得出來
- * （官方文件網站等），網址手打進來時文章頁不該把它們當文章畫（署名會誤標在上面）。
- * 不是 post 就丟 404，跟「這篇文章不存在」走同一條找不到的路。
- * 編輯頁用 fetchArticle，不受這個限制。
- */
-export async function fetchPostArticle(id: number): Promise<ArticleDto> {
-  const [scopeId, article] = await Promise.all([postScopeIdOnce(), fetchArticle(id)])
-  if (article.type !== scopeId) throw new ApiHttpError(404, `/documentations/${id}`)
-  return article
+  return withTechniqueLabels(await apiGet<RawArticleDto>(`/articles/${id}`))
 }
 
 /** 文章顯示用的日期（YYYY-MM-DD）：優先用 creation_date，沒有才退回 created_at。 */
@@ -126,18 +99,18 @@ export function sortArticlesByDateDesc(list: ArticleDto[]): ArticleDto[] {
 }
 
 export function createArticle(payload: ArticleWritePayload): Promise<ArticleWriteResponse> {
-  return apiPost<ArticleWriteResponse>('/documentations', payload)
+  return apiPost<ArticleWriteResponse>('/articles', payload)
 }
 
 export function updateArticle(
   id: number,
   payload: ArticleWritePayload,
 ): Promise<ArticleWriteResponse> {
-  return apiPut<ArticleWriteResponse>(`/documentations/${id}`, payload)
+  return apiPut<ArticleWriteResponse>(`/articles/${id}`, payload)
 }
 
 export function deleteArticle(id: number): Promise<{ message: string }> {
-  return apiDelete<{ message: string }>(`/documentations/${id}`)
+  return apiDelete<{ message: string }>(`/articles/${id}`)
 }
 
 // 2026-09-24：跟 api/projects.ts 的 fetchProjectsOrDemo()、api/graph.ts 的
@@ -167,7 +140,7 @@ export async function fetchArticlesOrDemo(): Promise<{ articles: ArticleDto[]; l
 
 export async function fetchArticleOrDemo(id: number): Promise<{ article: ArticleDto; loadError: string | null }> {
   try {
-    return { article: await fetchPostArticle(id), loadError: null }
+    return { article: await fetchArticle(id), loadError: null }
   } catch (e) {
     // 404 是「這篇文章真的不存在」，不是載入失敗：不拿填充文章頂替（即使 demo 清單剛好有同一個
     // id），丟回去讓頁面顯示一般的找不到狀態。

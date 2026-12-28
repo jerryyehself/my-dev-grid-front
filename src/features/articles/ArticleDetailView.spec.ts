@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import ArticleDetailView from './ArticleDetailView.vue'
 import { STICKY_TOP_PX } from '@/layouts/stickyOffset'
+import { pageTitleOverride } from '@/siteMeta'
 import { ApiHttpError } from '@/api/client'
 import type { ArticleDto } from '@/api/articles'
 import { resolveType } from '@/test/cssTokens'
@@ -444,14 +445,15 @@ describe('ArticleDetailView 的文章心智圖', () => {
     await loadArticleMindmap(MINDMAP_ID)
   })
 
+  // 面板是延遲載入的元件，第一次載入要轉譯一串檔案，機器忙的時候會超過一秒。先在這裡載完，不算在測試的時限裡
+  beforeAll(() => import('./mindmap/ArticleMindmapPanel.vue'), 60_000)
+
   async function mountWith(id: number) {
     fetchArticleOrDemo.mockResolvedValue({ article: article(id, '心智圖那篇', '2026-09-02', BODY), loadError: null })
     const wrapper = await mountAt(id)
-    // 延遲載入的元件要多等幾輪
-    await vi.waitFor(async () => {
-      await flushPromises()
-      if (id === MINDMAP_ID && !wrapper.find('#article-mindmap-heading').exists()) throw new Error('還沒載入')
-    })
+    // 等到所有動態 import 都結束，不猜要等多久；之後那一輪讓面板畫出已經載好的資料
+    await vi.dynamicImportSettled()
+    await flushPromises()
     return wrapper
   }
 
@@ -466,6 +468,11 @@ describe('ArticleDetailView 的文章心智圖', () => {
     expect(firstH2).toBeGreaterThan(map)
   })
 
+  it('它應該在文章換成新編號之後照樣畫心智圖', async () => {
+    const wrapper = await mountWith(MINDMAP_ID + 11)
+    expect(wrapper.find('#article-mindmap-heading').exists()).toBe(true)
+  })
+
   it('它應該讓心智圖的出處連到內文標題的錨點', async () => {
     const wrapper = await mountWith(MINDMAP_ID)
     await wrapper.get('[data-node-id="n1"][role="button"]').trigger('click')
@@ -477,5 +484,121 @@ describe('ArticleDetailView 的文章心智圖', () => {
     const wrapper = await mountWith(MINDMAP_ID + 1)
     expect(wrapper.find('#article-mindmap-heading').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('文章心智圖')
+  })
+})
+
+describe('ArticleDetailView 的舊編號網址', () => {
+  const Page = { template: '<router-view />' }
+  let wrapper: VueWrapper | undefined
+  afterEach(() => wrapper?.unmount())
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    fetchArticleOrDemo.mockReset()
+  })
+
+  /** 從文章清單點進 path，跟使用者一樣留下上一頁 */
+  async function openFromList(path: string) {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/articles', name: 'articles', component: Stub },
+        { path: '/articles/:id', name: 'article-detail', component: ArticleDetailView },
+        { path: '/articles/:id/edit', name: 'article-editor', component: Stub },
+        { path: '/projects', name: 'projects', component: () => lazyProjects.promise },
+      ],
+    })
+    await router.push('/articles')
+    wrapper = mount(Page, { global: { plugins: [router] } })
+    await router.push(path)
+    await flushPromises()
+    return { router, wrapper }
+  }
+
+  let lazyProjects: { promise: Promise<typeof Stub>; resolve: (c: typeof Stub) => void }
+  beforeEach(() => {
+    let resolve!: (c: typeof Stub) => void
+    lazyProjects = { promise: new Promise((r) => (resolve = r)), resolve: (c) => resolve(c) }
+  })
+
+  const respond = (id: number) => ({ article: article(id, `第 ${id} 篇`, '2026-09-02', '## 小節\n\n內文'), loadError: null })
+
+  const OLD_IDS = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+  it.each([
+    ...OLD_IDS.map((id) => [id, id + 11]), // 搬過之後
+    ...OLD_IDS.map((id) => [id + 11, id]), // 還沒搬、或搬了又退回
+  ])('它應該把 /articles/%i 換成 /articles/%i，留著查詢參數與 #段落，文章只抓一次', async (requested, current) => {
+    fetchArticleOrDemo.mockImplementation(async () => respond(current))
+    const { router, wrapper } = await openFromList(`/articles/${requested}?from=about#小節`)
+
+    expect(router.currentRoute.value).toMatchObject({
+      path: `/articles/${current}`,
+      query: { from: 'about' },
+      hash: '#小節',
+    })
+    expect(wrapper.find('h1').text()).toBe(`第 ${current} 篇`)
+    expect(fetchArticleOrDemo.mock.calls).toEqual([[requested]])
+  })
+
+  it('它應該在按上一頁時回到文章清單，不會停在舊編號', async () => {
+    fetchArticleOrDemo.mockImplementation(async () => respond(25))
+    const { router } = await openFromList('/articles/14')
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/articles')
+  })
+
+  it('它應該在換完網址之後才顯示文章，分頁標題不會被換頁清掉', async () => {
+    fetchArticleOrDemo.mockImplementation(async () => respond(25))
+    const { router, wrapper } = await openFromList('/articles')
+    const shownBefore: boolean[] = []
+    router.afterEach((to) => {
+      if (to.path === '/articles/25') shownBefore.push(wrapper.find('h1').exists())
+    })
+    await router.push('/articles/14')
+    await flushPromises()
+    expect(shownBefore).toEqual([false])
+    expect(pageTitleOverride.value).toBe('第 25 篇')
+  })
+
+  it('它應該在編號本來就是目前的時不動網址', async () => {
+    fetchArticleOrDemo.mockImplementation(async () => respond(25))
+    const { router } = await openFromList('/articles')
+    const replace = vi.spyOn(router, 'replace')
+    await router.push('/articles/25')
+    await flushPromises()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('它應該在換過網址之後，換到另一篇時照常重抓', async () => {
+    fetchArticleOrDemo.mockImplementation(async (id: number) => respond(id < 23 ? id + 11 : id))
+    const { router, wrapper } = await openFromList('/articles/14')
+    await router.push('/articles/27')
+    await flushPromises()
+    expect(wrapper.find('h1').text()).toBe('第 27 篇')
+    expect(fetchArticleOrDemo.mock.calls).toEqual([[14], [27]])
+  })
+
+  it('它應該在文章回來之前已經換到別頁時，不把人拉回來', async () => {
+    let answer!: (v: ReturnType<typeof respond>) => void
+    fetchArticleOrDemo.mockReturnValue(new Promise((r) => (answer = r)))
+    const { router } = await openFromList('/articles/14')
+    await router.push('/articles')
+    answer(respond(25))
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/articles')
+  })
+
+  it('它應該在使用者已經點了別頁、那一頁還在下載時，不蓋掉那次換頁', async () => {
+    let answer!: (v: ReturnType<typeof respond>) => void
+    fetchArticleOrDemo.mockReturnValue(new Promise((r) => (answer = r)))
+    const { router } = await openFromList('/articles/14')
+    const leaving = router.push('/projects')
+    await flushPromises()
+    answer(respond(25))
+    await flushPromises()
+    lazyProjects.resolve(Stub)
+    await leaving
+    expect(router.currentRoute.value.fullPath).toBe('/projects')
   })
 })

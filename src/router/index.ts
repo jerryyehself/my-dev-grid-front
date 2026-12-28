@@ -80,6 +80,39 @@ const router = createRouter({
       },
     },
     {
+      path: '/admin/techniques',
+      name: 'technique-list',
+      component: () => import('@/features/techniques/TechniqueListView.vue'),
+      meta: {
+        tag: 'Techniques',
+        title: '技術一覽',
+        requiresAuth: true,
+        hideHeader: true,
+      },
+    },
+    {
+      path: '/admin/techniques/:id',
+      name: 'technique-detail',
+      component: () => import('@/features/techniques/TechniqueDetailView.vue'),
+      meta: {
+        tag: 'Technique',
+        title: '技術',
+        requiresAuth: true,
+        hideHeader: true,
+      },
+    },
+    {
+      path: '/admin/techniques/:id/merge',
+      name: 'technique-merge',
+      component: () => import('@/features/techniques/TechniqueMergeView.vue'),
+      meta: {
+        tag: 'Merge',
+        title: '合併技術',
+        requiresAuth: true,
+        hideHeader: true,
+      },
+    },
+    {
       path: '/articles',
       name: 'articles',
       component: () => import('@/features/articles/ArticlesView.vue'),

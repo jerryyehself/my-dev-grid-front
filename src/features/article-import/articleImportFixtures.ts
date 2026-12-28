@@ -9,6 +9,7 @@ const sha = (c: string) => c.repeat(40)
 /** 後端 site_version 是 sha256（64 位十六進位）。 */
 export const SITE_VERSION = 'd'.repeat(64)
 
+/** article_id 沒給時跟 documentation_id 相同：還沒換編號的文章就是這樣 */
 export function sourceItem(overrides: Partial<SourceItem> & Pick<SourceItem, 'status'>): SourceItem {
   return {
     key: 'a-note',
@@ -17,6 +18,7 @@ export function sourceItem(overrides: Partial<SourceItem> & Pick<SourceItem, 'st
     title: '一篇筆記',
     site_version: null,
     documentation_id: null,
+    article_id: overrides.documentation_id ?? null,
     published: null,
     reason: null,
     reason_message: null,

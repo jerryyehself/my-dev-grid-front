@@ -72,9 +72,10 @@ describe('GraphLinkPicker', () => {
   })
   it.each(['technique', 'implementation'] as const)('它應該讀取 %s API 的 type 分類外鍵，即使 scope 沒有載入', async (family) => {
     const actual = await vi.importActual<typeof import('@/api/ontology')>('@/api/ontology')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: [
-      { id: 8, type: 11, title: 'API 實體', scope: null },
-    ] }) }))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, status: 200, json: async () => ({ data: url.endsWith('/scopes')
+      ? [{ id: 11, name: 'project' }]
+      : [{ id: 8, type: 11, title: 'API 實體', scope: null }],
+    }) })))
     vi.mocked(fetchEntityOptions).mockImplementation(actual.fetchEntityOptions)
     const wrapper = mount(GraphLinkPicker, { props: { existingKeys: [], subjectScopeId: 1, presetFamily: family } })
     await flushPromises()

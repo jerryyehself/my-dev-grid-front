@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   createScope,
   fetchDocumentationOptions,
+  fetchImplementationOptions,
   fetchTechniqueOptions,
   previewFullCallNumber,
   updateScope,
@@ -132,7 +133,50 @@ describe('fetchTechniqueOptions', () => {
   })
 
   it('它應該在族（文件）沒有 version 欄位時保留名稱不變', async () => {
-    mockFetch.mockResolvedValue(jsonResponse({ type: 'documentations', data: [{ id: 5, title: 'Vue 官方文件', scope: null }] }))
+    mockFetch.mockImplementation(async (url: string) =>
+      jsonResponse({ data: url.endsWith('/documentations') ? [{ id: 5, title: 'Vue 官方文件', scope: null }] : [] }),
+    )
     expect(await fetchDocumentationOptions()).toEqual([{ id: 5, title: 'Vue 官方文件', scope: null }])
+  })
+})
+
+describe('文章搬到 implementations 前後的挑選清單', () => {
+  const POST = { id: 4, name: 'post', full_call_number: '0030' }
+  const WORK = { id: 13, name: 'work', full_call_number: '2010' }
+  const PROJECT = { id: 14, name: 'project', full_call_number: '2020' }
+  const REPO = { id: 17, name: 'repository', full_call_number: '0050' }
+  const row = (id: number, title: string, scope: typeof POST) => ({ id, type: scope.id, title, scope })
+  const repo23 = row(23, '某個 repo', REPO)
+
+  /** 照後端的規則回應：/implementations 有帶 type 就只回那個分類 */
+  function mockApi(data: { documentations: unknown[]; articles: unknown[]; implementations: { type: number }[] }) {
+    mockFetch.mockImplementation(async (input: string) => {
+      const url = new URL(input)
+      const name = url.pathname.split('/').pop()!
+      if (name === 'scopes') return jsonResponse({ data: [POST, WORK, PROJECT, REPO] })
+      const type = url.searchParams.get('type')
+      const rows = data[name as keyof typeof data] as { type: number }[]
+      return jsonResponse({ data: type ? rows.filter((r) => r.type === Number(type)) : rows })
+    })
+  }
+
+  it('它應該在專案清單只列專案，不列搬過去的文章', async () => {
+    mockApi({
+      documentations: [],
+      articles: [],
+      implementations: [row(14, 'shorturl', PROJECT), row(25, '搬過的文章', WORK)],
+    })
+    expect((await fetchImplementationOptions()).map((o) => o.title)).toEqual(['shorturl'])
+  })
+
+  it('它應該在文章還沒搬時跟 /documentations 一樣，不重複', async () => {
+    const documentations = [repo23, row(12, '一篇文章', POST)]
+    mockApi({ documentations, articles: [documentations[1]!], implementations: [] })
+    expect((await fetchDocumentationOptions()).map((o) => o.title)).toEqual(['某個 repo', '一篇文章'])
+  })
+
+  it('它應該補上搬過的文章，編號剛好跟別的文件相同也兩筆都留', async () => {
+    mockApi({ documentations: [repo23], articles: [row(23, '一篇文章', WORK)], implementations: [] })
+    expect((await fetchDocumentationOptions()).map((o) => o.title)).toEqual(['一篇文章', '某個 repo'])
   })
 })

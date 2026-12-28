@@ -187,11 +187,11 @@ function submit() {
       <div class="max-h-[190px] overflow-y-auto border border-(--border-shelf) rounded-[5px] divide-y divide-(--border-shelf)">
         <button
           v-for="o in filtered"
-          :key="o.id"
+          :key="`${o.scopeId}-${o.id}`"
           type="button"
           :disabled="isExisting(o)"
           class="w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors duration-hover-out hover:duration-hover-in disabled:opacity-40 disabled:cursor-not-allowed enabled:hover:bg-(--bg-folder)"
-          :class="picked?.id === o.id ? 'bg-(--bg-folder)' : ''"
+          :class="picked === o ? 'bg-(--bg-folder)' : ''"
           @click="picked = o"
         >
           <span
@@ -204,7 +204,7 @@ function submit() {
           </BaseHint>
           <BaseHint v-if="isExisting(o)" class="ml-auto shrink-0">已連</BaseHint>
           <svg
-            v-else-if="picked?.id === o.id"
+            v-else-if="picked === o"
             width="13" height="13" viewBox="0 0 24 24" fill="none"
             stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"
             class="ml-auto shrink-0 text-(--text-accent)"

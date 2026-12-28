@@ -5,6 +5,7 @@
 // 完全公開不需要登入；寫入（store/update/destroy）才在 auth:sanctum 後面。
 import { apiGet, apiPost, apiPut } from './client'
 import type { GraphNodeType } from './graph'
+import { getProjectScopeId } from './projects'
 import { techniqueLabel } from './techniqueLabel'
 
 /** 後端所有 index 端點的共同外層：{ type, data }。 */
@@ -75,12 +76,26 @@ export function fetchTechniqueOptions(): Promise<EntityOption[]> {
   return apiGet<ListEnvelope<RawEntity>>('/techniques').then((r) => r.data.map(toOption))
 }
 
-export function fetchImplementationOptions(): Promise<EntityOption[]> {
-  return apiGet<ListEnvelope<RawEntity>>('/implementations').then((r) => r.data.map(toOption))
+/** 只列專案：不篩分類的話，搬到 implementations 的文章也會列進來。 */
+export async function fetchImplementationOptions(): Promise<EntityOption[]> {
+  const type = await getProjectScopeId()
+  const r = await apiGet<ListEnvelope<RawEntity>>(`/implementations?type=${type}`)
+  return r.data.map(toOption)
 }
 
-export function fetchDocumentationOptions(): Promise<EntityOption[]> {
-  return apiGet<ListEnvelope<RawEntity>>('/documentations').then((r) => r.data.map(toOption))
+/**
+ * 文件，含文章。搬到 implementations 的文章不在 /documentations 裡，從 /articles 補到最前面；還沒搬的兩邊都有，
+ * 只留 /documentations 那一筆。編號相同但分類不同的是兩筆不同的資料（兩張表的編號各自編），都要留。
+ */
+export async function fetchDocumentationOptions(): Promise<EntityOption[]> {
+  const [documentations, articles] = await Promise.all([
+    apiGet<ListEnvelope<RawEntity>>('/documentations'),
+    apiGet<ListEnvelope<RawEntity>>('/articles'),
+  ])
+  const moved = articles.data.filter(
+    (a) => !documentations.data.some((d) => d.id === a.id && d.type === a.type),
+  )
+  return [...moved, ...documentations.data].map(toOption)
 }
 
 /**
